@@ -1,0 +1,59 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Brand — Forest Green */
+  --color-primary: #1B4332;
+  --color-primary-hover: #2D6A4F;
+  --color-primary-subtle: #E8F3EE;
+
+  /* Backgrounds & Surfaces — Off-white / Cream */
+  --color-bg-canvas: #FAF9F5;
+  --color-bg-surface: #FFFFFF;
+  --color-bg-muted: #F4F2EC;
+  --color-border: #E6E4DD;
+
+  /* Neutral Ink */
+  --color-text-primary: #1C1F1D;
+  --color-text-secondary: #5C6460;
+  --color-text-muted: #8C9490;
+
+  /* Accent — Muted Sage */
+  --color-accent-sage: #74A892;
+  --color-accent-sage-soft: #D8E2DC;
+
+  /* Semantic Status */
+  --color-success: #1E6F50;
+  --color-success-subtle: #E9F5EF;
+  --color-warning: #B7791F;
+  --color-warning-subtle: #FDF5E6;
+  --color-danger: #B42318;
+  --color-danger-subtle: #FCECEB;
+}
+
+@layer base {
+  html {
+    background-color: var(--color-bg-canvas);
+    color: var(--color-text-primary);
+  }
+
+  body {
+    background-color: var(--color-bg-canvas);
+    color: var(--color-text-primary);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+@layer utilities {
+  .tabular-money {
+    font-variant-numeric: tabular-nums;
+  }
+}

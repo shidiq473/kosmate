@@ -1,0 +1,13 @@
+project_id = "rmczgjbaeozflinrbgrk"
+
+[api]
+enabled = true
+port = 54321
+# Hanya schema `public` yang diekspos ke PostgREST Data API.
+# Schema `private` dikecualikan agar fungsi internal & helper RLS tidak dapat dipanggil lewat HTTP /rest/v1/rpc/...
+schemas = ["public"]
+extra_search_path = ["public", "extensions"]
+max_rows = 1000
+
+[db]
+major_version = 17
