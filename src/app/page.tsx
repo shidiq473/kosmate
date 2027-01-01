@@ -31,9 +31,9 @@ export default async function HomePage() {
   return (
     <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
       <PageHeader
-        eyebrow="KosMate · Phase 2B Profile & Privacy"
+        eyebrow="KosMate · Phase 2E Multi-Household URL Context"
         title="Live Together. Manage Smarter."
-        description="Fondasi desain, domain engine berbasis bigint, skema PostgreSQL + RLS, serta autentikasi Supabase SSR telah aktif."
+        description="Fondasi desain, domain engine berbasis bigint, skema PostgreSQL + RLS, autentikasi SSR, undangan, serta navigasi multi-household URL-first telah aktif."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {user ? (
@@ -45,11 +45,11 @@ export default async function HomePage() {
                   Profil &amp; Privasi
                 </Link>
                 <Link
-                  href="/onboarding"
-                  className="inline-flex h-9 items-center gap-2 rounded-lg border border-border bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-muted"
+                  href="/dashboard"
+                  className="inline-flex h-9 items-center gap-2 rounded-lg bg-forest px-3.5 text-xs font-medium text-white transition-colors hover:bg-forest-hover"
                 >
                   <AvatarInitials fullName={displayName} size="sm" />
-                  <span>Ruang Akun</span>
+                  <span>Buka Ruang Kos</span>
                 </Link>
               </>
             ) : (

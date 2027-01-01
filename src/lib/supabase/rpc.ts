@@ -14,6 +14,7 @@ import {
   DomainError,
   type CalculatedExpenseShare,
   type HouseholdRole,
+  type InvitationStatus,
   type MemberStatus,
   type MoneyString,
   assertPositiveTransactionAmount,
@@ -24,6 +25,70 @@ import type { Database, Json } from "@/types/database.types";
 const SIGNED_INTEGER_REGEX = /^(0|-?[1-9][0-9]*)$/;
 
 export type KosMateSupabaseClient = SupabaseClient<Database>;
+
+export interface CreateHouseholdRpcInput {
+  name: string;
+  description?: string | null;
+  address?: string | null;
+  timezone: string;
+  idempotencyKey?: string | null;
+}
+
+export interface CreateHouseholdRpcResult {
+  householdId: string;
+  replayed: boolean;
+}
+
+export interface CreateInvitationRpcInput {
+  householdId: string;
+  codeHash: string;
+  codeHint: string;
+  tokenHash: string;
+  role: HouseholdRole;
+  invitedEmail?: string | null;
+  expiresInHours: number;
+}
+
+export interface CreateInvitationRpcResult {
+  invitationId: string;
+  expiresAt: string;
+}
+
+export interface RevokeInvitationRpcResult {
+  invitationId: string;
+  status: InvitationStatus;
+  revokedAt: string;
+}
+
+export type InvitationPreviewStatus =
+  | "valid"
+  | "not_found"
+  | "revoked"
+  | "already_used"
+  | "expired"
+  | "email_mismatch"
+  | "already_member";
+
+export interface InvitationHashLookupInput {
+  tokenHash?: string | null;
+  codeHash?: string | null;
+}
+
+export interface PreviewInvitationRpcResult {
+  previewStatus: InvitationPreviewStatus;
+  householdId: string | null;
+  householdName: string | null;
+  householdTimezone: string | null;
+  assignedRole: HouseholdRole | null;
+  inviterName: string | null;
+  expiresAt: string | null;
+  emailRestricted: boolean;
+}
+
+export interface AcceptInvitationRpcResult {
+  householdId: string;
+  role: HouseholdRole;
+}
 
 export interface MemberDirectoryRow {
   userId: string;
@@ -149,6 +214,180 @@ export function serializeSharesForExpenseRpc(
     }
     return item;
   });
+}
+
+/**
+ * Wrapper bertipe ketat untuk RPC #1 `create_household_with_admin`.
+ */
+export async function rpcCreateHouseholdWithAdmin(
+  client: KosMateSupabaseClient,
+  input: CreateHouseholdRpcInput
+): Promise<{
+  data: CreateHouseholdRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc("create_household_with_admin", {
+    p_name: input.name,
+    p_description: input.description ?? undefined,
+    p_address: input.address ?? undefined,
+    p_timezone: input.timezone,
+    p_idempotency_key: input.idempotencyKey ?? undefined,
+  });
+
+  if (error || !data || !data[0]?.household_id) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  return {
+    data: {
+      householdId: data[0].household_id,
+      replayed: Boolean(data[0].replayed),
+    },
+    error: null,
+  };
+}
+
+/**
+ * Wrapper bertipe ketat untuk RPC `create_household_invitation` (khusus admin).
+ */
+export async function rpcCreateHouseholdInvitation(
+  client: KosMateSupabaseClient,
+  input: CreateInvitationRpcInput
+): Promise<{
+  data: CreateInvitationRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc("create_household_invitation", {
+    p_household_id: input.householdId,
+    p_code_hash: input.codeHash,
+    p_code_hint: input.codeHint,
+    p_token_hash: input.tokenHash,
+    p_role: input.role,
+    p_invited_email: input.invitedEmail ?? undefined,
+    p_expires_in_hours: input.expiresInHours,
+  });
+
+  if (error || !data || !data[0]?.invitation_id) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  return {
+    data: {
+      invitationId: data[0].invitation_id,
+      expiresAt: data[0].expires_at,
+    },
+    error: null,
+  };
+}
+
+/**
+ * Wrapper bertipe ketat untuk RPC `revoke_household_invitation` (khusus admin).
+ */
+export async function rpcRevokeHouseholdInvitation(
+  client: KosMateSupabaseClient,
+  householdId: string,
+  invitationId: string
+): Promise<{
+  data: RevokeInvitationRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc("revoke_household_invitation", {
+    p_household_id: householdId,
+    p_invitation_id: invitationId,
+  });
+
+  if (error || !data || !data[0]?.invitation_id) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  return {
+    data: {
+      invitationId: data[0].invitation_id,
+      status: data[0].status,
+      revokedAt: data[0].revoked_at,
+    },
+    error: null,
+  };
+}
+
+const VALID_PREVIEW_STATUSES = new Set<InvitationPreviewStatus>([
+  "valid",
+  "not_found",
+  "revoked",
+  "already_used",
+  "expired",
+  "email_mismatch",
+  "already_member",
+]);
+
+/**
+ * Wrapper bertipe ketat untuk RPC `preview_household_invitation` (STABLE).
+ * Mempertahankan nullability ketat agar metadata household tetap null bila ditolak.
+ */
+export async function rpcPreviewHouseholdInvitation(
+  client: KosMateSupabaseClient,
+  input: InvitationHashLookupInput
+): Promise<{
+  data: PreviewInvitationRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc("preview_household_invitation", {
+    p_token_hash: input.tokenHash ?? undefined,
+    p_code_hash: input.codeHash ?? undefined,
+  });
+
+  if (error || !data || !data[0]) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  const row = data[0];
+  const previewStatus: InvitationPreviewStatus = VALID_PREVIEW_STATUSES.has(
+    row.preview_status as InvitationPreviewStatus
+  )
+    ? (row.preview_status as InvitationPreviewStatus)
+    : "not_found";
+
+  return {
+    data: {
+      previewStatus,
+      householdId: row.household_id ?? null,
+      householdName: row.household_name ?? null,
+      householdTimezone: row.household_timezone ?? null,
+      assignedRole: row.assigned_role ?? null,
+      inviterName: row.inviter_name ?? null,
+      expiresAt: row.expires_at ?? null,
+      emailRestricted: Boolean(row.email_restricted),
+    },
+    error: null,
+  };
+}
+
+/**
+ * Wrapper bertipe ketat untuk RPC #2 `accept_household_invitation`.
+ */
+export async function rpcAcceptHouseholdInvitation(
+  client: KosMateSupabaseClient,
+  input: InvitationHashLookupInput
+): Promise<{
+  data: AcceptInvitationRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc("accept_household_invitation", {
+    p_token_hash: input.tokenHash ?? undefined,
+    p_code_hash: input.codeHash ?? undefined,
+  });
+
+  if (error || !data || !data[0]?.household_id) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  return {
+    data: {
+      householdId: data[0].household_id,
+      role: data[0].role,
+    },
+    error: null,
+  };
 }
 
 /**

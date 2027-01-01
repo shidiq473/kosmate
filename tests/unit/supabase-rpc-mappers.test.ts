@@ -6,8 +6,13 @@ import {
   dbIntToBigInt,
   dbIntToMoneyString,
   queryHouseholdMemberBalances,
+  rpcAcceptHouseholdInvitation,
   rpcCompleteChoreAndScheduleNext,
+  rpcCreateHouseholdInvitation,
+  rpcCreateHouseholdWithAdmin,
   rpcGetHouseholdMemberDirectory,
+  rpcPreviewHouseholdInvitation,
+  rpcRevokeHouseholdInvitation,
   serializeSharesForExpenseRpc,
 } from "@/lib/supabase/rpc";
 
@@ -130,5 +135,140 @@ describe("Phase 1.1 — Strict Supabase RPC & BIGINT boundary mappers (MEDIUM-04
     expect(bal.data![0]!.confirmedBalance).toBe(100_000n);
     expect(bal.data![0]!.confirmedBalanceStr).toBe("100000");
     expect(bal.data![0]!.availableCreditToReceive).toBe(40_000n);
+  });
+
+  it("wraps create_household_with_admin cleanly with idempotency key and replayed flag", async () => {
+    const rpcSpy = vi.fn(async () => ({
+      data: [{ household_id: "hh-created-1", replayed: true }],
+      error: null,
+    }));
+    const okClient = {
+      rpc: rpcSpy,
+    } as unknown as KosMateSupabaseClient;
+
+    const created = await rpcCreateHouseholdWithAdmin(okClient, {
+      name: "Kos Melati",
+      description: null,
+      address: "Jl. Test",
+      timezone: "Asia/Jakarta",
+      idempotencyKey: "11111111-1111-4111-8111-111111111111",
+    });
+    expect(rpcSpy).toHaveBeenCalledWith("create_household_with_admin", {
+      p_name: "Kos Melati",
+      p_description: undefined,
+      p_address: "Jl. Test",
+      p_timezone: "Asia/Jakarta",
+      p_idempotency_key: "11111111-1111-4111-8111-111111111111",
+    });
+    expect(created).toEqual({
+      data: { householdId: "hh-created-1", replayed: true },
+      error: null,
+    });
+
+    const emptyClient = {
+      rpc: vi.fn(async () => ({ data: [], error: null })),
+    } as unknown as KosMateSupabaseClient;
+
+    const empty = await rpcCreateHouseholdWithAdmin(emptyClient, {
+      name: "Kos Melati",
+      timezone: "Asia/Jakarta",
+    });
+    expect(empty.data).toBeNull();
+    expect(empty.error?.message).toBe("EMPTY_RPC_RESPONSE");
+  });
+
+  it("wraps all four Phase 2D invitation RPCs with strict nullability", async () => {
+    const rpcSpy = vi.fn(async (name: string) => {
+      if (name === "create_household_invitation") {
+        return {
+          data: [{ invitation_id: "inv-1", expires_at: "2027-01-03T00:00:00Z" }],
+          error: null,
+        };
+      }
+      if (name === "revoke_household_invitation") {
+        return {
+          data: [
+            {
+              invitation_id: "inv-1",
+              status: "revoked",
+              revoked_at: "2026-12-27T05:00:00Z",
+            },
+          ],
+          error: null,
+        };
+      }
+      if (name === "preview_household_invitation") {
+        return {
+          data: [
+            {
+              preview_status: "email_mismatch",
+              household_id: null,
+              household_name: null,
+              household_timezone: null,
+              assigned_role: null,
+              inviter_name: null,
+              expires_at: null,
+              email_restricted: true,
+            },
+          ],
+          error: null,
+        };
+      }
+      return {
+        data: [{ household_id: "hh-joined-1", role: "member" }],
+        error: null,
+      };
+    });
+
+    const client = { rpc: rpcSpy } as unknown as KosMateSupabaseClient;
+
+    const created = await rpcCreateHouseholdInvitation(client, {
+      householdId: "hh-1",
+      codeHash: "a".repeat(64),
+      codeHint: "KM-AB••-••••-••CD",
+      tokenHash: "b".repeat(64),
+      role: "member",
+      invitedEmail: "user@example.com",
+      expiresInHours: 168,
+    });
+    expect(created).toEqual({
+      data: { invitationId: "inv-1", expiresAt: "2027-01-03T00:00:00Z" },
+      error: null,
+    });
+
+    const revoked = await rpcRevokeHouseholdInvitation(client, "hh-1", "inv-1");
+    expect(revoked).toEqual({
+      data: {
+        invitationId: "inv-1",
+        status: "revoked",
+        revokedAt: "2026-12-27T05:00:00Z",
+      },
+      error: null,
+    });
+
+    const preview = await rpcPreviewHouseholdInvitation(client, {
+      tokenHash: "b".repeat(64),
+    });
+    expect(preview).toEqual({
+      data: {
+        previewStatus: "email_mismatch",
+        householdId: null,
+        householdName: null,
+        householdTimezone: null,
+        assignedRole: null,
+        inviterName: null,
+        expiresAt: null,
+        emailRestricted: true,
+      },
+      error: null,
+    });
+
+    const accepted = await rpcAcceptHouseholdInvitation(client, {
+      codeHash: "a".repeat(64),
+    });
+    expect(accepted).toEqual({
+      data: { householdId: "hh-joined-1", role: "member" },
+      error: null,
+    });
   });
 });

@@ -1,0 +1,122 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Home, Layers, UserCircle2, Users } from "lucide-react";
+import {
+  buildHouseholdMembersPath,
+  buildHouseholdPath,
+} from "../constants";
+
+export interface HouseholdNavLinksProps {
+  householdId: string;
+  variant: "sidebar" | "bottom";
+}
+
+export function HouseholdNavLinks({
+  householdId,
+  variant,
+}: HouseholdNavLinksProps) {
+  const pathname = usePathname();
+  const overviewPath = buildHouseholdPath(householdId);
+  const membersPath = buildHouseholdMembersPath(householdId);
+
+  const isOverviewActive = pathname === overviewPath;
+  const isMembersActive =
+    pathname === membersPath || pathname.startsWith(`${membersPath}/`);
+
+  if (variant === "sidebar") {
+    const items = [
+      {
+        label: "Ringkasan Kos",
+        href: overviewPath,
+        active: isOverviewActive,
+        icon: Home,
+      },
+      {
+        label: "Anggota & Undangan",
+        href: membersPath,
+        active: isMembersActive,
+        icon: Users,
+      },
+    ];
+
+    return (
+      <nav aria-label="Navigasi kelompok kos" className="space-y-1">
+        {items.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={item.active ? "page" : undefined}
+              className={`flex items-center gap-2.5 rounded-lg px-3 py-2 text-xs font-medium transition-colors ${
+                item.active
+                  ? "bg-forest-subtle text-forest"
+                  : "text-ink-secondary hover:bg-muted hover:text-ink"
+              }`}
+            >
+              <Icon className="h-4 w-4 shrink-0" strokeWidth={1.75} />
+              <span className="truncate">{item.label}</span>
+            </Link>
+          );
+        })}
+      </nav>
+    );
+  }
+
+  const mobileItems = [
+    {
+      label: "Ringkasan",
+      href: overviewPath,
+      active: isOverviewActive,
+      icon: Home,
+    },
+    {
+      label: "Anggota",
+      href: membersPath,
+      active: isMembersActive,
+      icon: Users,
+    },
+    {
+      label: "Kelompok",
+      href: "/onboarding?mode=switch",
+      active: false,
+      icon: Layers,
+    },
+    {
+      label: "Profil",
+      href: "/account/profile",
+      active: false,
+      icon: UserCircle2,
+    },
+  ];
+
+  return (
+    <nav
+      aria-label="Navigasi bawah mobile"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 backdrop-blur lg:hidden"
+    >
+      <div className="mx-auto grid max-w-lg grid-cols-4 px-2 py-1.5">
+        {mobileItems.map((item) => {
+          const Icon = item.icon;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              aria-current={item.active ? "page" : undefined}
+              className={`flex flex-col items-center justify-center gap-0.5 rounded-lg py-1.5 text-[11px] font-medium transition-colors ${
+                item.active
+                  ? "text-forest"
+                  : "text-ink-muted hover:text-ink"
+              }`}
+            >
+              <Icon className="h-4 w-4" strokeWidth={1.8} />
+              <span className="truncate">{item.label}</span>
+            </Link>
+          );
+        })}
+      </div>
+    </nav>
+  );
+}

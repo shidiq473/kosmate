@@ -27,10 +27,16 @@ export default function AccountLayout({ children }: { children: ReactNode }) {
               className="flex items-center gap-1 text-xs font-medium"
             >
               <Link
-                href="/onboarding"
+                href="/dashboard"
                 className="rounded-md px-2.5 py-1.5 text-ink-secondary transition-colors hover:bg-muted hover:text-ink"
               >
                 Ruang Akun
+              </Link>
+              <Link
+                href="/onboarding?mode=switch"
+                className="rounded-md px-2.5 py-1.5 text-ink-secondary transition-colors hover:bg-muted hover:text-ink"
+              >
+                Daftar Kos
               </Link>
               <Link
                 href="/account/profile"

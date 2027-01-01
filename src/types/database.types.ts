@@ -922,15 +922,32 @@ export type Database = {
           version: number
         }[]
       }
+      create_household_invitation: {
+        Args: {
+          p_code_hash: string
+          p_code_hint: string
+          p_expires_in_hours?: number
+          p_household_id: string
+          p_invited_email?: string
+          p_role?: Database["public"]["Enums"]["household_role"]
+          p_token_hash: string
+        }
+        Returns: {
+          expires_at: string
+          invitation_id: string
+        }[]
+      }
       create_household_with_admin: {
         Args: {
           p_address?: string
           p_description?: string
+          p_idempotency_key?: string
           p_name: string
           p_timezone?: string
         }
         Returns: {
           household_id: string
+          replayed: boolean
         }[]
       }
       deactivate_or_leave_member: {
@@ -951,6 +968,19 @@ export type Database = {
           role: Database["public"]["Enums"]["household_role"]
           status: Database["public"]["Enums"]["member_status"]
           user_id: string
+        }[]
+      }
+      preview_household_invitation: {
+        Args: { p_code_hash?: string; p_token_hash?: string }
+        Returns: {
+          assigned_role: Database["public"]["Enums"]["household_role"]
+          email_restricted: boolean
+          expires_at: string
+          household_id: string
+          household_name: string
+          household_timezone: string
+          inviter_name: string
+          preview_status: string
         }[]
       }
       record_settlement: {
@@ -988,6 +1018,14 @@ export type Database = {
           original_settlement_id: string
           reversal_settlement_id: string
           reversed_at: string
+        }[]
+      }
+      revoke_household_invitation: {
+        Args: { p_household_id: string; p_invitation_id: string }
+        Returns: {
+          invitation_id: string
+          revoked_at: string
+          status: Database["public"]["Enums"]["invitation_status"]
         }[]
       }
       update_household_member_role: {

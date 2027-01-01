@@ -1,17 +1,28 @@
+import { randomUUID } from "node:crypto";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Home, LogOut, ShieldCheck, Users } from "lucide-react";
-import { AvatarInitials } from "@/components/ui/avatar-initials";
+import { Building2, Home, KeyRound, LogOut, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import { Surface } from "@/components/ui/surface";
+import { PageHeader } from "@/components/layout/page-header";
+import { HOUSEHOLD_ROLE_LABELS } from "@/domain";
 import { signOutAction } from "@/features/auth/actions";
 import { AuthAlert } from "@/features/auth/components/auth-alert";
-import { getAuthGateSnapshot } from "@/features/auth/queries";
+import { switchHouseholdAction } from "@/features/households/actions";
+import { CreateHouseholdForm } from "@/features/households/components/create-household-form";
+import { buildHouseholdPath } from "@/features/households/constants";
+import { mapOnboardingQueryErrorAlert } from "@/features/households/errors";
+import { getOnboardingPageData } from "@/features/households/queries";
+
+export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Ruang Akun · KosMate",
-  description: "Halaman terlindungi untuk memverifikasi sesi autentikasi KosMate.",
+  title: "Onboarding Kelompok Kos · KosMate",
+  description:
+    "Buat kelompok kos baru untuk mulai mengelola kehidupan bersama di KosMate.",
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -20,25 +31,29 @@ function readFirst(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
-export default async function OnboardingGatePage({
+export default async function OnboardingPage({
   searchParams,
 }: {
   searchParams: SearchParams;
 }) {
-  // Defense-in-depth: memverifikasi sesi dengan supabase.auth.getUser()
-  // dan membaca data profil serta keanggotaan aktif di bawah PostgreSQL RLS.
-  const snapshot = await getAuthGateSnapshot("/onboarding");
   const params = await searchParams;
+  const mode = readFirst(params.mode);
   const verified = readFirst(params.verified) === "1";
   const passwordUpdated = readFirst(params.passwordUpdated) === "1";
+  const queryErrorAlert = mapOnboardingQueryErrorAlert(readFirst(params.error));
+
+  const stayOnPage =
+    mode === "create" || mode === "switch" || Boolean(queryErrorAlert);
+  const data = await getOnboardingPageData({ stayOnPage });
+  const idempotencyKey = randomUUID();
 
   return (
     <div className="min-h-screen bg-canvas">
       <header className="border-b border-border bg-surface">
-        <div className="mx-auto flex h-14 max-w-4xl items-center justify-between px-4 sm:px-6">
+        <div className="mx-auto flex h-14 max-w-5xl items-center justify-between gap-3 px-4 sm:px-6">
           <Link
             href="/"
-            className="inline-flex items-center gap-2.5 text-ink hover:opacity-85"
+            className="inline-flex shrink-0 items-center gap-2 text-ink hover:opacity-85"
           >
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-forest text-white">
               <Home className="h-4 w-4" strokeWidth={1.85} />
@@ -47,6 +62,14 @@ export default async function OnboardingGatePage({
           </Link>
 
           <div className="flex items-center gap-2">
+            {data.preferredHouseholdId ? (
+              <Link
+                href={buildHouseholdPath(data.preferredHouseholdId)}
+                className="inline-flex h-8 items-center rounded-md border border-border bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-muted"
+              >
+                Kembali ke Ruang Kos
+              </Link>
+            ) : null}
             <Link
               href="/account/profile"
               className="inline-flex h-8 items-center rounded-md border border-border bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-muted"
@@ -56,18 +79,28 @@ export default async function OnboardingGatePage({
             <form action={signOutAction}>
               <Button type="submit" variant="outline" size="sm">
                 <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
-                Keluar
+                <span className="hidden sm:inline">Keluar</span>
               </Button>
             </form>
           </div>
         </div>
       </header>
 
-      <main className="mx-auto max-w-4xl space-y-5 px-4 py-8 sm:px-6">
+      <main className="mx-auto max-w-5xl space-y-6 px-4 py-8 sm:px-6">
+        <PageHeader
+          eyebrow="Langkah Awal KosMate"
+          title={
+            data.activeHouseholds.length > 0
+              ? "Buat Kelompok Kos Baru"
+              : `Selamat datang, ${data.fullName}`
+          }
+          description="Buat kelompok kos baru untuk mulai mengelola pengeluaran, tagihan, dan kehidupan bersama dalam ruang data yang terisolasi."
+        />
+
         {verified ? (
           <AuthAlert variant="success" title="Email terverifikasi">
-            Alamat email Anda telah berhasil dikonfirmasi dan sesi aktif telah
-            disimpan di cookie server.
+            Alamat email Anda telah berhasil dikonfirmasi. Anda dapat langsung
+            membuat kelompok kos baru di bawah ini.
           </AuthAlert>
         ) : null}
 
@@ -77,84 +110,154 @@ export default async function OnboardingGatePage({
           </AuthAlert>
         ) : null}
 
-        <Surface className="space-y-6 p-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-center gap-3.5">
-              <AvatarInitials fullName={snapshot.fullName} size="lg" />
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="truncate text-lg font-semibold text-ink">
-                    {snapshot.fullName}
-                  </h1>
-                  <Badge
-                    variant={snapshot.emailConfirmedAt ? "success" : "warning"}
-                  >
-                    {snapshot.emailConfirmedAt
-                      ? "Email Terverifikasi"
-                      : "Menunggu Verifikasi"}
-                  </Badge>
-                </div>
-                <p className="truncate text-xs text-ink-secondary">
-                  {snapshot.email}
-                </p>
-              </div>
-            </div>
-
-            <Badge variant="forest">Phase 2B · Profil Aktif</Badge>
-          </div>
-
-          <div className="grid gap-3 border-t border-border pt-5 sm:grid-cols-2">
-            <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-4">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-forest-subtle text-forest">
-                <ShieldCheck className="h-4 w-4" strokeWidth={1.75} />
-              </div>
-              <div>
-                <p className="text-xs font-medium text-ink-secondary">
-                  Verifikasi Server (`getUser()`)
-                </p>
-                <p className="mt-0.5 text-sm font-semibold text-ink">
-                  Identitas Valid (RLS Aktif)
-                </p>
-                <p className="mt-1 font-mono text-[11px] text-ink-muted">
-                  ID: {snapshot.userId.slice(0, 8)}...{snapshot.userId.slice(-4)}
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3 rounded-lg border border-border bg-muted/40 p-4">
-              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-forest-subtle text-forest">
-                <Users className="h-4 w-4" strokeWidth={1.75} />
-              </div>
-              <div>
-                <p className="text-xs font-medium text-ink-secondary">
-                  Kelompok Kos Aktif
-                </p>
-                <p className="mt-0.5 text-sm font-semibold text-ink">
-                  {snapshot.activeHouseholdCount > 0
-                    ? `${snapshot.activeHouseholdCount} kelompok kos terdaftar`
-                    : "Belum bergabung ke kelompok kos"}
-                </p>
-                <p className="mt-1 text-[11px] text-ink-muted">
-                  Pembacaan langsung dari <code className="font-mono">household_members</code> via RLS.
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <AuthAlert variant="info" title="Tahap Phase 2B — Profil & Privasi">
-            Pengelolaan nama tampilan, kontak, informasi pembayaran, dan
-            pengaturan privasi telah tersedia di{" "}
-            <Link
-              href="/account/profile"
-              className="font-semibold text-forest underline underline-offset-2 hover:text-forest-hover"
-            >
-              halaman Profil &amp; Privasi
-            </Link>
-            . Pembuatan kelompok kos (Phase 2C), undangan (Phase 2D), serta
-            konteks URL <code className="font-mono">/h/[householdId]</code>{" "}
-            (Phase 2E) akan diaktifkan setelah evaluasi tahap ini.
+        {queryErrorAlert ? (
+          <AuthAlert
+            variant={queryErrorAlert.variant}
+            title={queryErrorAlert.title}
+          >
+            {queryErrorAlert.message}
           </AuthAlert>
-        </Surface>
+        ) : null}
+
+        {data.activeHouseholds.length > 0 ? (
+          <Surface className="space-y-4 p-5 sm:p-6">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+              <div>
+                <h2 className="text-base font-semibold text-ink">
+                  Kelompok Kos Aktif Anda ({data.activeHouseholds.length})
+                </h2>
+                <p className="mt-0.5 text-xs text-ink-secondary">
+                  Pilih kelompok kos untuk membuka ruang kerja terisolasi pada
+                  URL masing-masing.
+                </p>
+              </div>
+              <Badge variant="sage">URL-First Context</Badge>
+            </div>
+
+            <ul className="divide-y divide-border">
+              {data.activeHouseholds.map((hh) => {
+                const isPreferred =
+                  hh.householdId === data.preferredHouseholdId;
+                return (
+                  <li
+                    key={hh.householdId}
+                    className="flex flex-col gap-3 py-3 first:pt-0 last:pb-0 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-sm font-semibold text-ink">
+                          {hh.name}
+                        </p>
+                        <Badge
+                          variant={hh.role === "admin" ? "forest" : "sage"}
+                        >
+                          {HOUSEHOLD_ROLE_LABELS[hh.role]}
+                        </Badge>
+                        {isPreferred ? (
+                          <Badge variant="neutral">Terakhir Dibuka</Badge>
+                        ) : null}
+                      </div>
+                      <p className="text-[11px] text-ink-muted">
+                        Zona waktu: {hh.timezone}
+                      </p>
+                    </div>
+
+                    <form action={switchHouseholdAction} className="shrink-0">
+                      <input
+                        type="hidden"
+                        name="targetHouseholdId"
+                        value={hh.householdId}
+                      />
+                      <Button type="submit" variant="outline" size="sm">
+                        Buka Ruang Kos
+                      </Button>
+                    </form>
+                  </li>
+                );
+              })}
+            </ul>
+          </Surface>
+        ) : null}
+
+        <div className="grid gap-6 lg:grid-cols-3">
+          <Surface className="p-5 sm:p-6 lg:col-span-2">
+            <div className="mb-5 flex items-start gap-3 border-b border-border pb-4">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-forest-subtle text-forest">
+                <Building2 className="h-4 w-4" strokeWidth={1.75} />
+              </div>
+              <div>
+                <h2 className="text-base font-semibold text-ink">
+                  Buat Kelompok Kos
+                </h2>
+                <p className="mt-0.5 text-xs text-ink-secondary">
+                  Lengkapi identitas dasar kos atau kontrakan. Anda dapat
+                  menyesuaikan informasi ini kembali di pengaturan kelompok.
+                </p>
+              </div>
+            </div>
+
+            <CreateHouseholdForm idempotencyKey={idempotencyKey} />
+          </Surface>
+
+          <div className="space-y-4">
+            <Surface className="space-y-3 p-5">
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-forest-subtle text-forest">
+                  <KeyRound className="h-4 w-4" strokeWidth={1.75} />
+                </div>
+                <h2 className="text-sm font-semibold text-ink">
+                  Gabung via Undangan
+                </h2>
+              </div>
+              <p className="text-xs leading-relaxed text-ink-secondary">
+                Sudah menerima kode atau tautan undangan dari admin kos?
+                Masukkan kodenya untuk meninjau kelompok sebelum bergabung.
+              </p>
+              <form method="GET" action="/join" className="space-y-2.5 pt-1">
+                <div className="space-y-1">
+                  <Label htmlFor="onboarding-invite-code">Kode undangan</Label>
+                  <Input
+                    id="onboarding-invite-code"
+                    name="code"
+                    type="text"
+                    autoComplete="off"
+                    placeholder="KM-XXXX-XXXX-XXXX"
+                    required
+                    className="font-mono text-xs uppercase tracking-wider"
+                  />
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <Link
+                    href="/join"
+                    className="text-[11px] font-medium text-forest hover:underline"
+                  >
+                    Buka halaman /join
+                  </Link>
+                  <Button type="submit" variant="outline" size="sm">
+                    Periksa Kode
+                  </Button>
+                </div>
+              </form>
+            </Surface>
+
+            <Surface className="space-y-2 p-5">
+              <div className="flex items-center gap-2 text-xs font-semibold text-ink">
+                <ShieldCheck
+                  className="h-4 w-4 text-forest"
+                  strokeWidth={1.75}
+                />
+                <span>Isolasi &amp; Otoritas Admin</span>
+              </div>
+              <p className="text-xs leading-relaxed text-ink-secondary">
+                Setiap kelompok memiliki isolasi data berbasis PostgreSQL RLS
+                dan konteks URL eksplisit{" "}
+                <code className="font-mono text-[11px]">/h/[householdId]</code>.
+                Pembuat kelompok otomatis memperoleh role{" "}
+                <strong>Admin aktif</strong> melalui transaksi atomik server.
+              </p>
+            </Surface>
+          </div>
+        </div>
       </main>
     </div>
   );

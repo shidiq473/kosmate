@@ -43,8 +43,15 @@
 | `private.is_household_admin(uuid)` | `DEFINER` | Cegah infinite recursion saat cek role admin | `hm.user_id = (SELECT auth.uid())`, `active`, `admin` | `SET search_path = ''`, `private` (non-exposed HTTP) | `authenticated` (khusus evaluasi RLS) |
 | `private.acquire_household_ledger_lock(uuid)` | `INVOKER` | Helper advisory lock tunggal household | Dipanggil internal RPC | `pg_advisory_xact_lock(hashtextextended(id, 202601))` | Internal RPC only (`REVOKE` dari `PUBLIC`/`anon`/`authenticated`) |
 | `private.assert_no_pending_settlement_conflict(uuid)` | `INVOKER` | Cek saldo pasca-create/amend/void/reversal vs `pending` (Conditional Blocking) | Dipanggil internal RPC di bawah lock | Raise `PENDING_SETTLEMENT_CONFLICT` | Internal RPC only |
-| `public.create_household_with_admin(...)` | `DEFINER` | Bootstrap atomik `households` + admin pertama | `auth.uid() IS NOT NULL`; validasi IANA `timezone` | `SET search_path = ''`; audit log | `authenticated` saja |
-| `public.accept_household_invitation(p_token_hash, p_code_hash)` | `DEFINER` | Join sebelum caller punya membership | `auth.uid() IS NOT NULL`; SHA-256 hash; cek `invited_email` cocok jika diisi | `FOR UPDATE` undangan; audit log | `authenticated` saja |
+| `private.acquire_user_household_create_lock(uuid)` | `INVOKER` | Helper advisory lock tunggal per pengguna (`00009`) | Dipanggil internal RPC #1 | `pg_advisory_xact_lock(hashtextextended(id, 202602))` | Internal RPC only (`REVOKE` dari `PUBLIC`/`anon`/`authenticated`) |
+| `private.encode_household_fp_field(text)` | `INVOKER` | Encoding length-prefixed deterministik utk fingerprint SHA-256 (`00009`) | Tidak perlu (`IMMUTABLE`) | `SET search_path = ''`; cocok dgn Unicode `char_length()` TS | Internal RPC only |
+| `private.compute_household_payload_fingerprint(...)` | `INVOKER` | Fingerprint kanonikal case-preserving utk validasi `idempotency_key` (`00009`) | Tidak perlu (`IMMUTABLE`) | `SET search_path = ''`; `extensions.digest(..., 'sha256')` | Internal RPC only |
+| `private.compute_household_dedup_fingerprint(...)` | `INVOKER` | Fingerprint case-insensitive teks + exact timezone utk suppression 60s (`00009`) | Tidak perlu (`IMMUTABLE`) | `SET search_path = ''`; `extensions.digest(..., 'sha256')` | Internal RPC only |
+| `public.create_household_with_admin(text, text, text, text, uuid)` | `DEFINER` | Bootstrap atomik `households` + admin pertama + idempotency persisten (`00009`) | `auth.uid() IS NOT NULL`; validasi `name` & IANA `timezone` | `SET search_path = ''`; `acquire_user_household_create_lock`; `IDEMPOTENCY_KEY_CONFLICT`; 60s `DUPLICATE_HOUSEHOLD_REQUEST`; audit log | `authenticated` saja |
+| `public.accept_household_invitation(p_token_hash, p_code_hash)` | `DEFINER` | Join sebelum caller punya membership (`00010` single-use strict) | `auth.uid() IS NOT NULL`; SHA-256 hash; cek `invited_email` cocok jika diisi; tolak `revoked`/`already_used`/`expired` | `FOR UPDATE` undangan + `acquire_household_ledger_lock`; audit log | `authenticated` saja |
+| `public.create_household_invitation(...)` | `DEFINER` | Pembuatan undangan single-use dgn expiry server-side `pg_catalog.now()` (`00010`) | Active household `admin`; validasi hash 64-hex, `code_hint` bermasker, email belum jadi member aktif | `SET search_path = ''`; `trg_invitations_guard`; audit `invitation.created` | `authenticated` saja |
+| `public.revoke_household_invitation(uuid, uuid)` | `DEFINER` | Pencabutan atomik undangan `pending` (`00010`) | Active household `admin`; cocok `(id, household_id)` | `FOR UPDATE` + cek `pending` & belum expired; audit `invitation.revoked` | `authenticated` saja |
+| `public.preview_household_invitation(text, text)` | `DEFINER` | Pratinjau metadata minimal tanpa melemahkan RLS (`00010`) | `auth.uid() IS NOT NULL`; XOR hash 64-hex; `NULL` metadata pada seluruh status gagal/`email_mismatch`; `household_id = NULL` pada `valid` | `STABLE`; `SET search_path = ''` | `authenticated` saja |
 | `public.update_household_member_role(...)` | `DEFINER` | Tutup celah `UPDATE` langsung `household_members` | Active `admin`; cegah demote admin terakhir | `acquire_household_ledger_lock`; audit `member.role_changed` | `authenticated` saja |
 | `public.deactivate_or_leave_member(p_household_id, p_target_user_id)` | `DEFINER` | Soft-deactivate dengan cek saldo `0` & pending `0` | Self-leave atau active `admin`; bukan admin terakhir | `acquire_household_ledger_lock`; audit `member.deactivated` | `authenticated` saja |
 | `public.get_household_member_directory(p_household_id)` | `DEFINER` | Masking privasi `phone` & `payment_info` per kolom | Caller & target wajib **`active`** di `p_household_id` | `SET search_path = ''`; baca `profile_sensitive_details` | `authenticated` saja |
@@ -100,8 +107,11 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON public.chores, public.chore_assignments 
 GRANT SELECT ON public.expenses, public.expense_shares, public.settlements, public.audit_logs TO authenticated;
 GRANT SELECT ON public.household_member_balances TO authenticated;
 
--- RPC: GRANT EXECUTE eksplisit untuk seluruh 14 RPC kepada authenticated saja
-GRANT EXECUTE ON FUNCTION public.create_household_with_admin(text, text, text, text) TO authenticated;
+-- RPC: GRANT EXECUTE eksplisit untuk seluruh 17 RPC kepada authenticated saja
+GRANT EXECUTE ON FUNCTION public.create_household_with_admin(text, text, text, text, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.create_household_invitation(uuid, text, text, text, public.household_role, text, integer) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.revoke_household_invitation(uuid, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.preview_household_invitation(text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.accept_household_invitation(text, text) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.update_household_member_role(uuid, uuid, public.household_role) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.deactivate_or_leave_member(uuid, uuid) TO authenticated;
