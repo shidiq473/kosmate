@@ -911,6 +911,7 @@ export type Database = {
           p_category: Database["public"]["Enums"]["expense_category"]
           p_expense_date: string
           p_household_id: string
+          p_idempotency_key?: string
           p_notes: string
           p_paid_by: string
           p_shares: Json
@@ -919,6 +920,7 @@ export type Database = {
         }
         Returns: {
           expense_id: string
+          replayed: boolean
           version: number
         }[]
       }
