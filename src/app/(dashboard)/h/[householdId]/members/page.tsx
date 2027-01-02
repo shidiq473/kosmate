@@ -1,6 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ArrowLeft, MailPlus, Phone, ShieldCheck, Users, Wallet } from "lucide-react";
+import {
+  ArrowLeft,
+  History,
+  MailPlus,
+  Phone,
+  Settings,
+  ShieldCheck,
+  Users,
+  Wallet,
+} from "lucide-react";
 import { AvatarInitials } from "@/components/ui/avatar-initials";
 import { Badge } from "@/components/ui/badge";
 import { Surface } from "@/components/ui/surface";
@@ -8,9 +17,15 @@ import { EmptyState } from "@/components/feedback/empty-state";
 import { PageHeader } from "@/components/layout/page-header";
 import { HOUSEHOLD_ROLE_LABELS, type InvitationStatus } from "@/domain";
 import { CreateInvitationForm } from "@/features/households/components/create-invitation-form";
+import { DeactivateOrLeaveDialog } from "@/features/households/components/deactivate-or-leave-dialog";
+import { MemberRoleDialog } from "@/features/households/components/member-role-dialog";
 import { RevokeInvitationButton } from "@/features/households/components/revoke-invitation-button";
-import { buildHouseholdPath } from "@/features/households/constants";
+import {
+  buildHouseholdPath,
+  buildHouseholdSettingsPath,
+} from "@/features/households/constants";
 import { getHouseholdMembersAndInvitationsPageData } from "@/features/households/invitation-queries";
+import { getHouseholdMembersLifecycleSupplement } from "@/features/households/lifecycle-queries";
 
 export const metadata: Metadata = {
   title: "Anggota & Undangan · KosMate",
@@ -50,10 +65,15 @@ export default async function HouseholdMembersPage({
   const { householdId } = await params;
   const data = await getHouseholdMembersAndInvitationsPageData(householdId);
   const { context, members, invitations } = data;
+  const lifecycle = await getHouseholdMembersLifecycleSupplement(
+    context.household.id,
+    members
+  );
   const isAdmin = context.membership.role === "admin";
   const overviewPath = buildHouseholdPath(context.household.id);
-  const activeMembers = members.filter((m) => m.status === "active");
-  const inactiveMembers = members.filter((m) => m.status === "inactive");
+  const settingsPath = buildHouseholdSettingsPath(context.household.id);
+  const activeMembers = lifecycle.activeMembers;
+  const inactiveMembers = lifecycle.inactiveMembers;
 
   return (
     <div className="space-y-6">
@@ -74,9 +94,18 @@ export default async function HouseholdMembersPage({
         title="Anggota & Undangan"
         description="Lihat daftar penghuni aktif beserta informasi kontak sesuai kebijakan privasi masing-masing anggota."
         actions={
-          <Badge variant={isAdmin ? "forest" : "sage"}>
-            {HOUSEHOLD_ROLE_LABELS[context.membership.role]} Aktif
-          </Badge>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={isAdmin ? "forest" : "sage"}>
+              {HOUSEHOLD_ROLE_LABELS[context.membership.role]} Aktif
+            </Badge>
+            <Link
+              href={settingsPath}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-muted"
+            >
+              <Settings className="h-3.5 w-3.5 text-forest" strokeWidth={1.75} />
+              Pengaturan Kos
+            </Link>
+          </div>
         }
       />
 
@@ -100,59 +129,185 @@ export default async function HouseholdMembersPage({
         </div>
 
         <ul className="divide-y divide-border">
-          {activeMembers.map((member) => (
-            <li
-              key={member.userId}
-              className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between"
-            >
-              <div className="flex min-w-0 items-center gap-3">
-                <AvatarInitials fullName={member.fullName} size="md" />
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="truncate text-sm font-semibold text-ink">
-                      {member.fullName}
-                    </p>
-                    <Badge variant={member.role === "admin" ? "forest" : "sage"}>
-                      {HOUSEHOLD_ROLE_LABELS[member.role]}
+          {activeMembers.map((member) => {
+            const isSelf = member.userId === context.userId;
+            return (
+              <li
+                key={member.userId}
+                className="flex flex-col gap-3 px-5 py-4"
+              >
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex min-w-0 items-center gap-3">
+                    <AvatarInitials fullName={member.fullName} size="md" />
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate text-sm font-semibold text-ink">
+                          {member.fullName}
+                        </p>
+                        <Badge variant={member.role === "admin" ? "forest" : "sage"}>
+                          {HOUSEHOLD_ROLE_LABELS[member.role]}
+                        </Badge>
+                        {member.isLastActiveAdmin ? (
+                          <Badge variant="neutral">Admin Tunggal</Badge>
+                        ) : null}
+                        {isSelf ? (
+                          <span className="text-[11px] font-medium text-ink-muted">
+                            (Anda)
+                          </span>
+                        ) : null}
+                      </div>
+                      <p className="mt-0.5 text-[11px] text-ink-muted">
+                        Bergabung{" "}
+                        {formatDate(member.joinedAt, context.household.timezone)}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-secondary sm:justify-end">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Phone className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} />
+                      {member.phone ?? (
+                        <span className="text-ink-muted">Privat</span>
+                      )}
+                    </span>
+                    <span className="inline-flex items-center gap-1.5">
+                      <Wallet className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} />
+                      {member.paymentInfo ?? (
+                        <span className="text-ink-muted">Tidak ditampilkan</span>
+                      )}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-2 border-t border-border/60 pt-2.5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="flex flex-wrap items-center gap-2 text-[11px]">
+                    <Badge
+                      variant={
+                        member.hasNonZeroConfirmedBalance ? "warning" : "success"
+                      }
+                      className="tabular-money"
+                    >
+                      {member.hasNonZeroConfirmedBalance
+                        ? `Saldo ${member.confirmedBalanceFormatted}`
+                        : "Saldo Impas (Rp 0)"}
                     </Badge>
-                    {member.userId === context.userId ? (
-                      <span className="text-[11px] font-medium text-ink-muted">
-                        (Anda)
-                      </span>
+                    {member.hasPendingSettlement ? (
+                      <Badge variant="warning">Ada Pelunasan Pending</Badge>
+                    ) : null}
+                    {member.canExitNow ? (
+                      <span className="text-ink-muted">Siap keluar / nonaktif</span>
                     ) : null}
                   </div>
-                  <p className="mt-0.5 text-[11px] text-ink-muted">
-                    Bergabung{" "}
-                    {formatDate(member.joinedAt, context.household.timezone)}
-                  </p>
+
+                  {isAdmin || isSelf ? (
+                    <div className="flex flex-wrap items-center gap-2">
+                      {isAdmin ? (
+                        <MemberRoleDialog
+                          key={`role-${context.household.id}:${member.userId}`}
+                          householdId={context.household.id}
+                          targetUserId={member.userId}
+                          targetFullName={member.fullName}
+                          currentRole={member.role}
+                          isSelf={isSelf}
+                          isLastActiveAdmin={member.isLastActiveAdmin}
+                        />
+                      ) : null}
+                      {isSelf ? (
+                        <DeactivateOrLeaveDialog
+                          key={`leave-${context.household.id}:${member.userId}`}
+                          householdId={context.household.id}
+                          householdName={context.household.name}
+                          targetUserId={member.userId}
+                          targetFullName={member.fullName}
+                          mode="leave_self"
+                          confirmedBalanceFormatted={member.confirmedBalanceFormatted}
+                          pendingOutFormatted={member.pendingOutFormatted}
+                          pendingInFormatted={member.pendingInFormatted}
+                          hasNonZeroConfirmedBalance={member.hasNonZeroConfirmedBalance}
+                          hasPendingSettlement={member.hasPendingSettlement}
+                          isLastActiveAdmin={member.isLastActiveAdmin}
+                          exitBlockReasons={member.exitBlockReasons}
+                        />
+                      ) : isAdmin ? (
+                        <DeactivateOrLeaveDialog
+                          key={`deactivate-${context.household.id}:${member.userId}`}
+                          householdId={context.household.id}
+                          householdName={context.household.name}
+                          targetUserId={member.userId}
+                          targetFullName={member.fullName}
+                          mode="deactivate_other"
+                          confirmedBalanceFormatted={member.confirmedBalanceFormatted}
+                          pendingOutFormatted={member.pendingOutFormatted}
+                          pendingInFormatted={member.pendingInFormatted}
+                          hasNonZeroConfirmedBalance={member.hasNonZeroConfirmedBalance}
+                          hasPendingSettlement={member.hasPendingSettlement}
+                          isLastActiveAdmin={member.isLastActiveAdmin}
+                          exitBlockReasons={member.exitBlockReasons}
+                        />
+                      ) : null}
+                    </div>
+                  ) : null}
                 </div>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-secondary sm:justify-end">
-                <span className="inline-flex items-center gap-1.5">
-                  <Phone className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} />
-                  {member.phone ?? (
-                    <span className="text-ink-muted">Privat</span>
-                  )}
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Wallet className="h-3.5 w-3.5 text-ink-muted" strokeWidth={1.75} />
-                  {member.paymentInfo ?? (
-                    <span className="text-ink-muted">Tidak ditampilkan</span>
-                  )}
-                </span>
-              </div>
-            </li>
-          ))}
+              </li>
+            );
+          })}
         </ul>
-
-        {inactiveMembers.length > 0 ? (
-          <div className="border-t border-border bg-muted/40 px-5 py-3 text-[11px] text-ink-muted">
-            Terdapat {inactiveMembers.length} riwayat mantan penghuni nonaktif
-            (kontak &amp; info pembayaran selalu disembunyikan).
-          </div>
-        ) : null}
       </Surface>
+
+      {/* Inactive Former Members Section */}
+      {inactiveMembers.length > 0 ? (
+        <Surface className="overflow-hidden">
+          <div className="flex items-center gap-2.5 border-b border-border px-5 py-4">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-muted text-ink-secondary">
+              <History className="h-4 w-4" strokeWidth={1.75} />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-ink">
+                Mantan Penghuni ({inactiveMembers.length} nonaktif)
+              </h2>
+              <p className="text-[11px] text-ink-muted">
+                Riwayat keanggotaan disimpan untuk transparansi buku besar;
+                kontak &amp; info pembayaran selalu disembunyikan.
+              </p>
+            </div>
+          </div>
+
+          <ul className="divide-y divide-border">
+            {inactiveMembers.map((member) => (
+              <li
+                key={member.userId}
+                className="flex flex-col gap-2 px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="flex min-w-0 items-center gap-3">
+                  <AvatarInitials fullName={member.fullName} size="sm" />
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="truncate text-sm font-medium text-ink">
+                        {member.fullName}
+                      </p>
+                      <Badge variant="neutral">Nonaktif</Badge>
+                      <Badge variant="neutral">
+                        Eks-{HOUSEHOLD_ROLE_LABELS[member.role]}
+                      </Badge>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-ink-muted">
+                      Bergabung{" "}
+                      {formatDate(member.joinedAt, context.household.timezone)} ·{" "}
+                      Keluar{" "}
+                      {member.leftAt
+                        ? formatDate(member.leftAt, context.household.timezone)
+                        : "—"}
+                    </p>
+                  </div>
+                </div>
+                <span className="tabular-money text-xs text-ink-muted">
+                  Saldo {member.confirmedBalanceFormatted}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Surface>
+      ) : null}
 
       {/* Invitations Section */}
       {isAdmin ? (

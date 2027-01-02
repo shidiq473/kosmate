@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, ReceiptText, Scale, UserCircle2, Users } from "lucide-react";
+import { Home, ReceiptText, Scale, Settings, UserCircle2, Users } from "lucide-react";
 import {
   buildHouseholdExpensesPath,
   buildHouseholdMembersPath,
   buildHouseholdPath,
+  buildHouseholdSettingsPath,
   buildHouseholdSettlementsPath,
 } from "../constants";
 
@@ -24,6 +25,7 @@ export function HouseholdNavLinks({
   const expensesPath = buildHouseholdExpensesPath(householdId);
   const settlementsPath = buildHouseholdSettlementsPath(householdId);
   const membersPath = buildHouseholdMembersPath(householdId);
+  const settingsPath = buildHouseholdSettingsPath(householdId);
 
   const isOverviewActive = pathname === overviewPath;
   const isExpensesActive =
@@ -32,6 +34,8 @@ export function HouseholdNavLinks({
     pathname === settlementsPath || pathname.startsWith(`${settlementsPath}/`);
   const isMembersActive =
     pathname === membersPath || pathname.startsWith(`${membersPath}/`);
+  const isSettingsActive =
+    pathname === settingsPath || pathname.startsWith(`${settingsPath}/`);
 
   if (variant === "sidebar") {
     const items = [
@@ -58,6 +62,12 @@ export function HouseholdNavLinks({
         href: membersPath,
         active: isMembersActive,
         icon: Users,
+      },
+      {
+        label: "Pengaturan Kos",
+        href: settingsPath,
+        active: isSettingsActive,
+        icon: Settings,
       },
     ];
 

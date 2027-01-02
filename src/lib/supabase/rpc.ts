@@ -218,6 +218,28 @@ export interface RemindOrEscalateSettlementRpcResult {
   actionAt: string;
 }
 
+export interface UpdateHouseholdMemberRoleRpcInput {
+  householdId: string;
+  targetUserId: string;
+  newRole: HouseholdRole;
+}
+
+export interface UpdateHouseholdMemberRoleRpcResult {
+  userId: string;
+  role: HouseholdRole;
+}
+
+export interface DeactivateOrLeaveMemberRpcInput {
+  householdId: string;
+  targetUserId: string;
+}
+
+export interface DeactivateOrLeaveMemberRpcResult {
+  userId: string;
+  status: MemberStatus;
+  leftAt: string;
+}
+
 export interface HouseholdMemberBalanceRecord {
   householdId: string;
   userId: string;
@@ -498,6 +520,64 @@ export async function rpcAcceptHouseholdInvitation(
     data: {
       householdId: data[0].household_id,
       role: data[0].role,
+    },
+    error: null,
+  };
+}
+
+/**
+ * Wrapper bertipe ketat untuk RPC #3 `update_household_member_role`.
+ */
+export async function rpcUpdateHouseholdMemberRole(
+  client: KosMateSupabaseClient,
+  input: UpdateHouseholdMemberRoleRpcInput
+): Promise<{
+  data: UpdateHouseholdMemberRoleRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc("update_household_member_role", {
+    p_household_id: input.householdId,
+    p_target_user_id: input.targetUserId,
+    p_new_role: input.newRole,
+  });
+
+  if (error || !data || !data[0]?.user_id) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  return {
+    data: {
+      userId: data[0].user_id,
+      role: data[0].role,
+    },
+    error: null,
+  };
+}
+
+/**
+ * Wrapper bertipe ketat untuk RPC #4 `deactivate_or_leave_member`.
+ */
+export async function rpcDeactivateOrLeaveMember(
+  client: KosMateSupabaseClient,
+  input: DeactivateOrLeaveMemberRpcInput
+): Promise<{
+  data: DeactivateOrLeaveMemberRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc("deactivate_or_leave_member", {
+    p_household_id: input.householdId,
+    p_target_user_id: input.targetUserId,
+  });
+
+  if (error || !data || !data[0]?.user_id) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  return {
+    data: {
+      userId: data[0].user_id,
+      status: data[0].status,
+      leftAt: data[0].left_at,
     },
     error: null,
   };

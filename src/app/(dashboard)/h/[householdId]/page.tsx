@@ -5,6 +5,7 @@ import {
   MapPin,
   ReceiptText,
   Scale,
+  Settings,
   ShieldCheck,
   UserCheck,
   Users,
@@ -17,6 +18,7 @@ import { AuthAlert } from "@/features/auth/components/auth-alert";
 import {
   buildHouseholdExpensesPath,
   buildHouseholdMembersPath,
+  buildHouseholdSettingsPath,
   buildHouseholdSettlementsPath,
 } from "@/features/households/constants";
 import { getVerifiedHouseholdContext } from "@/features/households/queries";
@@ -58,12 +60,14 @@ export default async function HouseholdLandingPage({
   const query = await searchParams;
   const created = readFirst(query.created) === "1";
   const joined = readFirst(query.joined) === "1";
+  const left = readFirst(query.left) === "1";
 
   const context = await getVerifiedHouseholdContext(householdId);
   const roleLabel = HOUSEHOLD_ROLE_LABELS[context.membership.role];
   const expensesPath = buildHouseholdExpensesPath(context.household.id);
   const settlementsPath = buildHouseholdSettlementsPath(context.household.id);
   const membersPath = buildHouseholdMembersPath(context.household.id);
+  const settingsPath = buildHouseholdSettingsPath(context.household.id);
 
   return (
     <div className="space-y-6">
@@ -100,9 +104,27 @@ export default async function HouseholdLandingPage({
               <Users className="h-3.5 w-3.5 text-forest" strokeWidth={1.75} />
               Anggota &amp; Undangan
             </Link>
+            <Link
+              href={settingsPath}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-muted"
+            >
+              <Settings className="h-3.5 w-3.5 text-forest" strokeWidth={1.75} />
+              Pengaturan Kos
+            </Link>
           </div>
         }
       />
+
+      {left ? (
+        <AuthAlert
+          variant="success"
+          title="Berhasil keluar dari kelompok kos sebelumnya"
+        >
+          Keanggotaan Anda pada kelompok kos sebelumnya telah dinonaktifkan
+          secara aman. Anda sekarang berada di{" "}
+          <strong>{context.household.name}</strong>.
+        </AuthAlert>
+      ) : null}
 
       {created ? (
         <AuthAlert variant="success" title="Kelompok kos berhasil dibuat">

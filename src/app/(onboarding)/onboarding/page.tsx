@@ -40,6 +40,7 @@ export default async function OnboardingPage({
   const mode = readFirst(params.mode);
   const verified = readFirst(params.verified) === "1";
   const passwordUpdated = readFirst(params.passwordUpdated) === "1";
+  const left = readFirst(params.left) === "1";
   const queryErrorAlert = mapOnboardingQueryErrorAlert(readFirst(params.error));
 
   const stayOnPage =
@@ -107,6 +108,14 @@ export default async function OnboardingPage({
         {passwordUpdated ? (
           <AuthAlert variant="success" title="Kata sandi diperbarui">
             Kata sandi akun KosMate Anda berhasil diperbarui dengan aman.
+          </AuthAlert>
+        ) : null}
+
+        {left ? (
+          <AuthAlert variant="success" title="Berhasil keluar dari kelompok kos">
+            Keanggotaan Anda telah dinonaktifkan secara aman dan riwayat
+            transaksi tetap tersimpan. Buat kelompok kos baru atau gabung lewat
+            kode undangan di bawah ini.
           </AuthAlert>
         ) : null}
 

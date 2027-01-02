@@ -1,11 +1,12 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { Home, LogOut, UserCircle2 } from "lucide-react";
+import { Home, LogOut, Settings, UserCircle2 } from "lucide-react";
 import { AvatarInitials } from "@/components/ui/avatar-initials";
 import { Button } from "@/components/ui/button";
 import { signOutAction } from "@/features/auth/actions";
 import { HouseholdNavLinks } from "@/features/households/components/household-nav-links";
 import { HouseholdSwitcher } from "@/features/households/components/household-switcher";
+import { buildHouseholdSettingsPath } from "@/features/households/constants";
 import { getVerifiedHouseholdShellData } from "@/features/households/queries";
 
 export const dynamic = "force-dynamic";
@@ -130,17 +131,26 @@ export default async function HouseholdLayout({
             </div>
           </div>
 
-          <form action={signOutAction} className="shrink-0">
-            <Button
-              type="submit"
-              variant="outline"
-              size="sm"
-              aria-label="Keluar dari akun"
-              className="px-2.5"
+          <div className="flex shrink-0 items-center gap-1.5">
+            <Link
+              href={buildHouseholdSettingsPath(currentHousehold.id)}
+              aria-label="Pengaturan Kos"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-ink-secondary transition-colors hover:bg-muted hover:text-ink"
             >
-              <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
-            </Button>
-          </form>
+              <Settings className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </Link>
+            <form action={signOutAction} className="shrink-0">
+              <Button
+                type="submit"
+                variant="outline"
+                size="sm"
+                aria-label="Keluar dari akun"
+                className="px-2.5"
+              >
+                <LogOut className="h-3.5 w-3.5" strokeWidth={1.75} />
+              </Button>
+            </form>
+          </div>
         </div>
       </header>
 

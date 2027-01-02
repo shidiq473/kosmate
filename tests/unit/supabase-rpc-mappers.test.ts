@@ -14,12 +14,14 @@ import {
   rpcCreateExpenseWithShares,
   rpcCreateHouseholdInvitation,
   rpcCreateHouseholdWithAdmin,
+  rpcDeactivateOrLeaveMember,
   rpcGetHouseholdMemberDirectory,
   rpcPreviewHouseholdInvitation,
   rpcRecordSettlement,
   rpcRemindOrEscalatePendingSettlement,
   rpcReverseCompletedSettlement,
   rpcRevokeHouseholdInvitation,
+  rpcUpdateHouseholdMemberRole,
   rpcVoidExpense,
   serializeSharesForExpenseRpc,
 } from "@/lib/supabase/rpc";
@@ -603,5 +605,108 @@ describe("Phase 1.1 — Strict Supabase RPC & BIGINT boundary mappers (MEDIUM-04
         })
       ).error?.message
     ).toBe("REMIND_RATE_LIMITED");
+  });
+
+  it("wraps update_household_member_role and deactivate_or_leave_member strictly with error and empty-response handling", async () => {
+    const rpcSpy = vi.fn(async (name: string) => {
+      if (name === "update_household_member_role") {
+        return {
+          data: [{ user_id: "u-b", role: "admin" }],
+          error: null,
+        };
+      }
+      return {
+        data: [
+          {
+            user_id: "u-b",
+            status: "inactive",
+            left_at: "2027-01-02T10:30:00Z",
+          },
+        ],
+        error: null,
+      };
+    });
+
+    const client = { rpc: rpcSpy } as unknown as KosMateSupabaseClient;
+
+    const promoted = await rpcUpdateHouseholdMemberRole(client, {
+      householdId: "hh-1",
+      targetUserId: "u-b",
+      newRole: "admin",
+    });
+    expect(rpcSpy).toHaveBeenCalledWith("update_household_member_role", {
+      p_household_id: "hh-1",
+      p_target_user_id: "u-b",
+      p_new_role: "admin",
+    });
+    expect(promoted).toEqual({
+      data: { userId: "u-b", role: "admin" },
+      error: null,
+    });
+
+    const left = await rpcDeactivateOrLeaveMember(client, {
+      householdId: "hh-1",
+      targetUserId: "u-b",
+    });
+    expect(rpcSpy).toHaveBeenCalledWith("deactivate_or_leave_member", {
+      p_household_id: "hh-1",
+      p_target_user_id: "u-b",
+    });
+    expect(left).toEqual({
+      data: {
+        userId: "u-b",
+        status: "inactive",
+        leftAt: "2027-01-02T10:30:00Z",
+      },
+      error: null,
+    });
+
+    const emptyClient = {
+      rpc: vi.fn(async () => ({ data: [], error: null })),
+    } as unknown as KosMateSupabaseClient;
+    expect(
+      (
+        await rpcUpdateHouseholdMemberRole(emptyClient, {
+          householdId: "hh-1",
+          targetUserId: "u-b",
+          newRole: "member",
+        })
+      ).error?.message
+    ).toBe("EMPTY_RPC_RESPONSE");
+    expect(
+      (
+        await rpcDeactivateOrLeaveMember(emptyClient, {
+          householdId: "hh-1",
+          targetUserId: "u-b",
+        })
+      ).error?.message
+    ).toBe("EMPTY_RPC_RESPONSE");
+
+    const lastAdminErrClient = {
+      rpc: vi.fn(async () => ({
+        data: null,
+        error: { code: "P0001", message: "LAST_ADMIN_CANNOT_LEAVE_OR_DEMOTE" },
+      })),
+    } as unknown as KosMateSupabaseClient;
+    const roleErr = await rpcUpdateHouseholdMemberRole(lastAdminErrClient, {
+      householdId: "hh-1",
+      targetUserId: "u-a",
+      newRole: "member",
+    });
+    expect(roleErr.data).toBeNull();
+    expect(roleErr.error?.message).toBe("LAST_ADMIN_CANNOT_LEAVE_OR_DEMOTE");
+
+    const nonZeroErrClient = {
+      rpc: vi.fn(async () => ({
+        data: null,
+        error: { code: "P0001", message: "NON_ZERO_BALANCE_OR_PENDING" },
+      })),
+    } as unknown as KosMateSupabaseClient;
+    const leaveErr = await rpcDeactivateOrLeaveMember(nonZeroErrClient, {
+      householdId: "hh-1",
+      targetUserId: "u-b",
+    });
+    expect(leaveErr.data).toBeNull();
+    expect(leaveErr.error?.message).toBe("NON_ZERO_BALANCE_OR_PENDING");
   });
 });

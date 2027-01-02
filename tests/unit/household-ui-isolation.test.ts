@@ -162,9 +162,30 @@ vi.mock("@/lib/supabase/server", () => ({
                   ) ?? null;
                 return { data: found, error: null };
               },
+              then: (resolve: (value: unknown) => void) => {
+                resolve({
+                  data: mockUiState.memberships.filter(
+                    (row) =>
+                      (!filters.household_id || row.household_id === filters.household_id) &&
+                      (!filters.user_id || row.user_id === filters.user_id) &&
+                      (!filters.status || row.status === filters.status)
+                  ),
+                  error: null,
+                });
+              },
             };
             return chain;
           },
+        };
+      }
+      if (table === "household_member_balances") {
+        return {
+          select: () => ({
+            eq: async () => ({
+              data: [],
+              error: null,
+            }),
+          }),
         };
       }
       if (table === "households") {
