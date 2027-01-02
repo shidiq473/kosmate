@@ -1,7 +1,9 @@
 import { ListChecks, ShieldCheck } from "lucide-react";
+import { AvatarInitials } from "@/components/ui/avatar-initials";
 import { Badge } from "@/components/ui/badge";
 import { Surface } from "@/components/ui/surface";
 import { EmptyState } from "@/components/feedback/empty-state";
+import { formatDateId } from "@/domain";
 import type { ChoreMemberOption, ChoreTemplateView } from "../queries";
 import {
   ChoreActiveBadge,
@@ -111,10 +113,43 @@ export function ChoreTemplatesTab({
                       Tidak ada deskripsi tambahan.
                     </p>
                   )}
-                  <p className="text-[11px] text-ink-muted">
-                    {template.pendingAssignmentCount} jadwal aktif ·{" "}
-                    {template.totalAssignmentCount} total riwayat siklus
-                  </p>
+                  {template.pendingAssignments.length > 0 ? (
+                    <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                      <span className="text-[11px] font-medium text-ink-secondary">
+                        Ditugaskan ke:
+                      </span>
+                      {template.pendingAssignments.map((assignee) => (
+                        <span
+                          key={assignee.assignmentId}
+                          className="inline-flex items-center gap-1.5 rounded-full border border-sage-soft bg-forest-subtle/60 py-0.5 pl-1 pr-2.5 text-[11px] text-ink"
+                        >
+                          <AvatarInitials
+                            fullName={assignee.assignedToName}
+                            size="sm"
+                            className="h-4 w-4 text-[8px]"
+                          />
+                          <span className="font-medium">
+                            {assignee.assignedToName}
+                          </span>
+                          <span className="text-ink-muted">
+                            · {formatDateId(assignee.scheduledDate, "medium")}
+                          </span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="pt-0.5 text-[11px] text-ink-muted">
+                      Belum ada anggota dijadwalkan ·{" "}
+                      {template.pendingAssignmentCount} jadwal aktif ·{" "}
+                      {template.totalAssignmentCount} total riwayat siklus
+                    </p>
+                  )}
+                  {template.pendingAssignments.length > 0 ? (
+                    <p className="text-[11px] text-ink-muted">
+                      {template.pendingAssignmentCount} jadwal aktif ·{" "}
+                      {template.totalAssignmentCount} total riwayat siklus
+                    </p>
+                  ) : null}
                 </div>
 
                 {isAdmin ? (

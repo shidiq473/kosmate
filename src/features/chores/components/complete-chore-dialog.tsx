@@ -7,12 +7,15 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { CHORE_FREQUENCY_LABELS, type ChoreFrequency } from "@/domain";
 import { AuthAlert } from "@/features/auth/components/auth-alert";
+import { buildHouseholdChoresPath } from "@/features/households/constants";
 import { completeChoreAssignmentAction } from "../actions";
 import { CHORE_ASSIGNMENT_NOTES_MAX } from "../constants";
 import {
   INITIAL_CHORE_ASSIGNMENT_STATE,
   resolveScopedChoreAssignmentState,
+  type ChoreAssignmentActionState,
 } from "../errors";
+import { useChoresFeedback } from "./chores-feedback-context";
 
 export function CompleteChoreDialog({
   householdId,
@@ -34,9 +37,36 @@ export function CompleteChoreDialog({
   const [open, setOpen] = useState(false);
   const [notes, setNotes] = useState("");
   const titleId = `complete-chore-dialog-${assignmentId}`;
+  const { showFeedback } = useChoresFeedback();
+
+  const handleCompleteAction = async (
+    prevState: ChoreAssignmentActionState,
+    formData: FormData
+  ): Promise<ChoreAssignmentActionState> => {
+    const nextState = await completeChoreAssignmentAction(prevState, formData);
+    if (
+      nextState.status === "success" &&
+      nextState.operation === "complete_assignment"
+    ) {
+      const successMessage =
+        nextState.message ??
+        `Tugas "${choreTitle}" berhasil ditandai selesai dan masuk ke Riwayat Selesai.`;
+      setOpen(false);
+      setNotes("");
+      onCompleted?.(successMessage);
+      showFeedback({
+        title: "Tugas piket berhasil diselesaikan",
+        message: successMessage,
+        linkHref: `${buildHouseholdChoresPath(householdId)}?tab=history`,
+        linkLabel: "Lihat di Riwayat Selesai",
+        linkTargetTab: "history",
+      });
+    }
+    return nextState;
+  };
 
   const [rawState, formAction, pending] = useActionState(
-    completeChoreAssignmentAction,
+    handleCompleteAction,
     INITIAL_CHORE_ASSIGNMENT_STATE
   );
   const state = resolveScopedChoreAssignmentState(
@@ -44,16 +74,6 @@ export function CompleteChoreDialog({
     householdId,
     assignmentId
   );
-
-  useEffect(() => {
-    if (state.status === "success" && state.operation === "complete_assignment") {
-      setOpen(false);
-      setNotes("");
-      if (state.message && onCompleted) {
-        onCompleted(state.message);
-      }
-    }
-  }, [state, onCompleted]);
 
   useEffect(() => {
     if (!open) return;

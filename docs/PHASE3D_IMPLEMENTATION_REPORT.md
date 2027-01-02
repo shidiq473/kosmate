@@ -24,7 +24,7 @@ Modul **Chore Scheduler** telah diimplementasikan secara *end-to-end* di `/h/[ho
 
 ## 2. Daftar File Baru dan File yang Dimodifikasi
 
-### File Baru (20 file)
+### File Baru (21 file)
 - **App Router (`/h/[householdId]/chores`):**
   - `src/app/(dashboard)/h/[householdId]/chores/page.tsx`
   - `src/app/(dashboard)/h/[householdId]/chores/loading.tsx`
@@ -37,6 +37,7 @@ Modul **Chore Scheduler** telah diimplementasikan secara *end-to-end* di `/h/[ho
   - `src/features/chores/service.ts`
   - `src/features/chores/actions.ts`
 - **UI Components (`src/features/chores/components/`):**
+  - `src/features/chores/components/chores-feedback-context.tsx`
   - `src/features/chores/components/chore-status-badge.tsx`
   - `src/features/chores/components/chore-template-dialogs.tsx`
   - `src/features/chores/components/schedule-chore-dialog.tsx`
@@ -130,7 +131,7 @@ Rincian per file suite integrasi live:
 |---|---|---|---|
 | TypeScript Typecheck | `npm.cmd run typecheck` (`tsc --noEmit`) | `0` error (`EXIT_TYPECHECK=0`) | `PASS` |
 | ESLint | `npm.cmd run lint` (`eslint .`) | `0` error, `0` warning (`EXIT_LINT=0`) | `PASS` |
-| Production Build | `npm.cmd run build` (`next build`) | Sukses (`EXIT_BUILD=0`); `/h/[householdId]/chores` dynamic `ƒ` (`9.91 kB`, First Load JS `127 kB`) | `PASS` |
+| Production Build | `npm.cmd run build` (`next build`) | Sukses (`EXIT_BUILD=0`); `/h/[householdId]/chores` dynamic `ƒ` (`11.4 kB`, First Load JS `128 kB`) | `PASS` |
 | Secret Scan | PowerShell `Select-String` pada `src/` dan `.next/static/` | `SRC_MATCHES=0`, `STATIC_MATCHES=0` | `PASS` |
 | Dependency Security Audit | `npm.cmd audit` | `found 0 vulnerabilities` (`EXIT_AUDIT=0`) | `PASS` |
 
@@ -138,7 +139,10 @@ Rincian per file suite integrasi live:
 
 ## 8. Known Limitations / Remaining Findings
 
-- **Cek cepat manual browser untuk Phase 3D:** `NOT VERIFIED` — halaman Phase 3D disiapkan terbuka otomatis pada server lokal `http://localhost:3000/h/57e412d4-9066-4dc0-a0ce-b1e485919dae/chores?tab=templates` untuk verifikasi cepat 3–5 menit oleh user.
+- **Perbaikan UX hasil uji manual Phase 3D:**
+  - Menambahkan `ChoresFeedbackProvider` dan `ChoresFeedbackBannerSlot` (`src/features/chores/components/chores-feedback-context.tsx`) serta memindahkan pemanggilan banner hijau ke wrapper async `useActionState` di seluruh dialog piket (`complete`, `schedule`, `delete`, dan `create`/`edit`/`delete` tugas master) sehingga notifikasi hijau tetap tampil meskipun baris tugas langsung ter-unmount akibat `revalidatePath`.
+  - Memperkaya `ChoreTemplateView` (`src/features/chores/queries.ts`) dengan `pendingAssignments` agar tab **Tugas Master** menampilkan chip penanggung jawab aktif (`Ditugaskan ke:`) dan menambahkan ringkasan pilihan anggota langsung di dalam dialog **Jadwalkan Piket**.
+- **Cek cepat manual browser untuk Phase 3D (verifikasi ulang):** `NOT VERIFIED` — menunggu verifikasi ulang oleh user pada `http://localhost:3000/h/f2f4eae7-1f53-493a-919c-127dbf71dd4a/chores?tab=templates` dan `?tab=upcoming`.
 - **Gangguan TLS sementara saat `task-845`:** `phase3a-expenses.integration.test.ts` sempat mengalami `read ECONNRESET` pada setup `beforeAll` saat suite penuh berjalan, lalu langsung lulus bersih `4/4` pada rerun terpisah (`task-850`).
 - **Peringatan ESM Vitest (existing):** Peringatan non-blocking `configLoader: 'native'` terkait `vitest.config.ts` dan `vitest.integration.config.ts` dibiarkan agar `package.json` tetap utuh.
 - **Scope Phase berikutnya:** Phase 3E (Dashboard KPI/Charts & Monthly Reports) serta library `recharts` **belum dimulai** sesuai strict scope.

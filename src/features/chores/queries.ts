@@ -30,6 +30,14 @@ export interface ChoreMemberOption {
   status: MemberStatus;
 }
 
+export interface ChoreTemplatePendingAssignee {
+  assignmentId: string;
+  assignedTo: string;
+  assignedToName: string;
+  scheduledDate: string;
+  dueAt: string;
+}
+
 export interface ChoreTemplateView {
   id: string;
   title: string;
@@ -40,6 +48,7 @@ export interface ChoreTemplateView {
   updatedAt: string;
   totalAssignmentCount: number;
   pendingAssignmentCount: number;
+  pendingAssignments: ChoreTemplatePendingAssignee[];
 }
 
 export interface UpcomingChoreAssignmentView {
@@ -130,8 +139,9 @@ export async function getHouseholdChoresPageData(
       .limit(CHORE_TEMPLATES_LIMIT),
     supabase
       .from("chore_assignments")
-      .select("chore_id, assigned_to, status, due_at")
-      .eq("household_id", householdId),
+      .select("id, chore_id, assigned_to, scheduled_date, status, due_at")
+      .eq("household_id", householdId)
+      .order("due_at", { ascending: true }),
     supabase
       .from("chore_assignments")
       .select("id", { count: "exact", head: true })
@@ -163,6 +173,7 @@ export async function getHouseholdChoresPageData(
 
   const totalByChore = new Map<string, number>();
   const pendingByChore = new Map<string, number>();
+  const pendingListByChore = new Map<string, ChoreTemplatePendingAssignee[]>();
   let pendingCount = 0;
   let overdueCount = 0;
   let myPendingCount = 0;
@@ -175,6 +186,15 @@ export async function getHouseholdChoresPageData(
         row.chore_id,
         (pendingByChore.get(row.chore_id) ?? 0) + 1
       );
+      const assigneeList = pendingListByChore.get(row.chore_id) ?? [];
+      assigneeList.push({
+        assignmentId: row.id,
+        assignedTo: row.assigned_to,
+        assignedToName: memberMap.get(row.assigned_to)?.fullName ?? "Penghuni",
+        scheduledDate: row.scheduled_date,
+        dueAt: row.due_at,
+      });
+      pendingListByChore.set(row.chore_id, assigneeList);
       if (row.assigned_to === context.userId) {
         myPendingCount += 1;
       }
@@ -194,6 +214,7 @@ export async function getHouseholdChoresPageData(
     updatedAt: c.updated_at,
     totalAssignmentCount: totalByChore.get(c.id) ?? 0,
     pendingAssignmentCount: pendingByChore.get(c.id) ?? 0,
+    pendingAssignments: pendingListByChore.get(c.id) ?? [],
   }));
   const activeTemplates = templates.filter((t) => t.isActive);
   const templateMap = new Map(templates.map((t) => [t.id, t]));

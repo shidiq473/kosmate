@@ -48,6 +48,10 @@ vi.mock("@/features/chores/queries", () => ({
 import HouseholdChoresError from "@/app/(dashboard)/h/[householdId]/chores/error";
 import HouseholdChoresLoading from "@/app/(dashboard)/h/[householdId]/chores/loading";
 import HouseholdChoresPage from "@/app/(dashboard)/h/[householdId]/chores/page";
+import {
+  ChoresFeedbackBannerSlot,
+  ChoresFeedbackProvider,
+} from "@/features/chores/components/chores-feedback-context";
 import { HouseholdNavLinks } from "@/features/households/components/household-nav-links";
 
 function makeBaseData(
@@ -109,6 +113,15 @@ function makeBaseData(
         updatedAt: "2026-12-10T00:00:00Z",
         totalAssignmentCount: 2,
         pendingAssignmentCount: 1,
+        pendingAssignments: [
+          {
+            assignmentId: ASSIGN_1,
+            assignedTo: USER_B,
+            assignedToName: "Budi Pratama",
+            scheduledDate: "2026-12-30",
+            dueAt: "2026-12-30T14:00:00.000Z",
+          },
+        ],
       },
     ],
     activeTemplates: [
@@ -122,6 +135,15 @@ function makeBaseData(
         updatedAt: "2026-12-10T00:00:00Z",
         totalAssignmentCount: 2,
         pendingAssignmentCount: 1,
+        pendingAssignments: [
+          {
+            assignmentId: ASSIGN_1,
+            assignedTo: USER_B,
+            assignedToName: "Budi Pratama",
+            scheduledDate: "2026-12-30",
+            dueAt: "2026-12-30T14:00:00.000Z",
+          },
+        ],
       },
     ],
     summary: {
@@ -251,6 +273,19 @@ describe("Phase 3D — Chores UI tabs, RBAC gating, loading/error & 5-slot mobil
     expect(adminTemplatesHtml).toContain("Hapus Tugas");
     expect(adminTemplatesHtml).toContain("Jadwalkan Piket");
     expect(adminTemplatesHtml).toContain("Tambah Tugas Master");
+    expect(adminTemplatesHtml).toContain("Ditugaskan ke:");
+    expect(adminTemplatesHtml).toContain("Budi Pratama");
+
+    // Templates tab without pending assignments
+    mockChoresData.templates[0]!.pendingAssignments = [];
+    mockChoresData.templates[0]!.pendingAssignmentCount = 0;
+    const unassignedTemplatesHtml = renderToStaticMarkup(
+      await HouseholdChoresPage({
+        params: Promise.resolve({ householdId: HH_A }),
+        searchParams: Promise.resolve({ tab: "templates" }),
+      })
+    );
+    expect(unassignedTemplatesHtml).toContain("Belum ada anggota dijadwalkan");
 
     // Templates tab: Member read-only mode
     mockChoresData.context.membership.role = "member";
@@ -310,5 +345,18 @@ describe("Phase 3D — Chores UI tabs, RBAC gating, loading/error & 5-slot mobil
     expect(bottomNavHtml).toContain("grid-cols-5");
     expect(bottomNavHtml).toContain("Piket");
     expect((bottomNavHtml.match(/<a /g) ?? []).length).toBe(5);
+
+    const feedbackSlotHtml = renderToStaticMarkup(
+      React.createElement(
+        ChoresFeedbackProvider as React.ComponentType<{
+          householdId: string;
+          activeTab: "upcoming" | "history" | "templates";
+          children?: ReactNode;
+        }>,
+        { householdId: HH_A, activeTab: "upcoming" },
+        React.createElement(ChoresFeedbackBannerSlot)
+      )
+    );
+    expect(feedbackSlotHtml).toBe("");
   });
 });

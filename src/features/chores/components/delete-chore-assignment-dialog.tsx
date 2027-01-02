@@ -8,7 +8,9 @@ import { deletePendingChoreAssignmentAction } from "../actions";
 import {
   INITIAL_CHORE_ASSIGNMENT_STATE,
   resolveScopedChoreAssignmentState,
+  type ChoreAssignmentActionState,
 } from "../errors";
+import { useChoresFeedback } from "./chores-feedback-context";
 
 export function DeleteChoreAssignmentDialog({
   householdId,
@@ -23,9 +25,33 @@ export function DeleteChoreAssignmentDialog({
 }) {
   const [open, setOpen] = useState(false);
   const titleId = `delete-assignment-dialog-${assignmentId}`;
+  const { showFeedback } = useChoresFeedback();
+
+  const handleDeleteAction = async (
+    prevState: ChoreAssignmentActionState,
+    formData: FormData
+  ): Promise<ChoreAssignmentActionState> => {
+    const nextState = await deletePendingChoreAssignmentAction(
+      prevState,
+      formData
+    );
+    if (
+      nextState.status === "success" &&
+      nextState.operation === "delete_assignment"
+    ) {
+      setOpen(false);
+      showFeedback({
+        title: "Jadwal piket berhasil dihapus",
+        message:
+          nextState.message ??
+          `Jadwal "${choreTitle}" (${scheduledDateLabel}) berhasil dihapus.`,
+      });
+    }
+    return nextState;
+  };
 
   const [rawState, formAction, pending] = useActionState(
-    deletePendingChoreAssignmentAction,
+    handleDeleteAction,
     INITIAL_CHORE_ASSIGNMENT_STATE
   );
   const state = resolveScopedChoreAssignmentState(
@@ -33,12 +59,6 @@ export function DeleteChoreAssignmentDialog({
     householdId,
     assignmentId
   );
-
-  useEffect(() => {
-    if (state.status === "success" && state.operation === "delete_assignment") {
-      setOpen(false);
-    }
-  }, [state]);
 
   useEffect(() => {
     if (!open) return;

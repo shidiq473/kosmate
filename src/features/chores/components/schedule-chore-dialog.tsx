@@ -2,19 +2,27 @@
 
 import { useActionState, useEffect, useState } from "react";
 import { CalendarPlus, Loader2, X } from "lucide-react";
+import { AvatarInitials } from "@/components/ui/avatar-initials";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { CHORE_FREQUENCY_LABELS, type ChoreFrequency } from "@/domain";
+import {
+  CHORE_FREQUENCY_LABELS,
+  formatDateId,
+  type ChoreFrequency,
+} from "@/domain";
 import { AuthAlert } from "@/features/auth/components/auth-alert";
+import { buildHouseholdChoresPath } from "@/features/households/constants";
 import { scheduleChoreAssignmentAction } from "../actions";
 import { CHORE_ASSIGNMENT_NOTES_MAX, DEFAULT_CHORE_DUE_TIME } from "../constants";
 import {
   INITIAL_CHORE_ASSIGNMENT_STATE,
   resolveScopedChoreAssignmentState,
+  type ChoreAssignmentActionState,
 } from "../errors";
+import { useChoresFeedback } from "./chores-feedback-context";
 
 export interface ScheduleChoreOption {
   id: string;
@@ -57,19 +65,56 @@ export function ScheduleChoreDialog({
   const [dueTime, setDueTime] = useState(DEFAULT_CHORE_DUE_TIME);
   const [notes, setNotes] = useState("");
   const titleId = `schedule-chore-dialog-${defaultChoreId ?? "global"}`;
+  const { showFeedback } = useChoresFeedback();
+
+  const handleScheduleAction = async (
+    prevState: ChoreAssignmentActionState,
+    formData: FormData
+  ): Promise<ChoreAssignmentActionState> => {
+    const nextState = await scheduleChoreAssignmentAction(prevState, formData);
+    if (
+      nextState.status === "success" &&
+      nextState.operation === "schedule_assignment"
+    ) {
+      const submittedChoreId = String(formData.get("choreId") ?? "");
+      const submittedMemberId = String(formData.get("assignedTo") ?? "");
+      const submittedDate = String(formData.get("scheduledDate") ?? "");
+      const submittedTime = String(formData.get("dueTime") ?? "");
+      const matchedChore = activeTemplates.find(
+        (t) => t.id === submittedChoreId
+      );
+      const matchedMember = activeMembers.find(
+        (m) => m.userId === submittedMemberId
+      );
+      const formattedDate = submittedDate
+        ? formatDateId(submittedDate, "medium")
+        : "";
+      const choreLabel = matchedChore
+        ? `"${matchedChore.title}"`
+        : "piket";
+      const memberLabel = matchedMember?.fullName ?? "anggota terpilih";
+      const scheduleSuffix = formattedDate
+        ? ` pada ${formattedDate}${submittedTime ? ` pukul ${submittedTime}` : ""} (${householdTimezone})`
+        : "";
+
+      setOpen(false);
+      setNotes("");
+      showFeedback({
+        title: "Jadwal piket berhasil disimpan",
+        message: `Tugas ${choreLabel} berhasil dijadwalkan untuk ${memberLabel}${scheduleSuffix}.`,
+        linkHref: `${buildHouseholdChoresPath(householdId)}?tab=upcoming`,
+        linkLabel: "Lihat di Mendatang & Terlambat",
+        linkTargetTab: "upcoming",
+      });
+    }
+    return nextState;
+  };
 
   const [rawState, formAction, pending] = useActionState(
-    scheduleChoreAssignmentAction,
+    handleScheduleAction,
     INITIAL_CHORE_ASSIGNMENT_STATE
   );
   const state = resolveScopedChoreAssignmentState(rawState, householdId, null);
-
-  useEffect(() => {
-    if (state.status === "success" && state.operation === "schedule_assignment") {
-      setOpen(false);
-      setNotes("");
-    }
-  }, [state]);
 
   useEffect(() => {
     if (!open) return;
@@ -81,6 +126,10 @@ export function ScheduleChoreDialog({
   }, [open, pending]);
 
   const canOpen = activeTemplates.length > 0 && activeMembers.length > 0;
+  const selectedTemplate =
+    activeTemplates.find((t) => t.id === choreId) ?? activeTemplates[0];
+  const selectedMember =
+    activeMembers.find((m) => m.userId === assignedTo) ?? activeMembers[0];
 
   return (
     <>
@@ -238,6 +287,34 @@ export function ScheduleChoreDialog({
                   ) : null}
                 </div>
               </div>
+
+              {selectedTemplate && selectedMember ? (
+                <div className="space-y-1.5 rounded-lg border border-sage-soft bg-forest-subtle/40 px-3 py-2.5 text-xs">
+                  <div className="flex items-center gap-2">
+                    <AvatarInitials
+                      fullName={selectedMember.fullName}
+                      size="sm"
+                      className="h-5 w-5 text-[9px]"
+                    />
+                    <p className="min-w-0 truncate text-ink-secondary">
+                      Anggota dipilih:{" "}
+                      <span className="font-semibold text-ink">
+                        {selectedMember.fullName}
+                      </span>
+                    </p>
+                  </div>
+                  <p className="text-[11px] text-ink-muted">
+                    Tugas &amp; Jadwal:{" "}
+                    <span className="font-medium text-ink">
+                      {selectedTemplate.title}
+                    </span>
+                    {scheduledDate
+                      ? ` · ${formatDateId(scheduledDate, "medium")}`
+                      : ""}
+                    {dueTime ? ` pukul ${dueTime}` : ""} ({householdTimezone})
+                  </p>
+                </div>
+              ) : null}
 
               <div className="space-y-1.5">
                 <Label htmlFor={`sched-notes-${defaultChoreId ?? "global"}`}>

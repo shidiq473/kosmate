@@ -26,7 +26,9 @@ import {
 import {
   INITIAL_CHORE_TEMPLATE_STATE,
   resolveScopedChoreTemplateState,
+  type ChoreTemplateActionState,
 } from "../errors";
+import { useChoresFeedback } from "./chores-feedback-context";
 
 export function CreateChoreTemplateDialog({
   householdId,
@@ -42,21 +44,31 @@ export function CreateChoreTemplateDialog({
   const [description, setDescription] = useState("");
   const [frequency, setFrequency] = useState<ChoreFrequency>("weekly");
   const titleId = `create-chore-dialog-${householdId}`;
+  const { showFeedback } = useChoresFeedback();
 
-  const [rawState, formAction, pending] = useActionState(
-    createChoreTemplateAction,
-    INITIAL_CHORE_TEMPLATE_STATE
-  );
-  const state = resolveScopedChoreTemplateState(rawState, householdId, null);
-
-  useEffect(() => {
-    if (state.status === "success") {
+  const handleCreateAction = async (
+    prevState: ChoreTemplateActionState,
+    formData: FormData
+  ): Promise<ChoreTemplateActionState> => {
+    const nextState = await createChoreTemplateAction(prevState, formData);
+    if (nextState.status === "success") {
       setOpen(false);
       setTitle("");
       setDescription("");
       setFrequency("weekly");
+      showFeedback({
+        title: "Tugas master berhasil ditambahkan",
+        message: nextState.message ?? "Tugas master baru berhasil disimpan.",
+      });
     }
-  }, [state]);
+    return nextState;
+  };
+
+  const [rawState, formAction, pending] = useActionState(
+    handleCreateAction,
+    INITIAL_CHORE_TEMPLATE_STATE
+  );
+  const state = resolveScopedChoreTemplateState(rawState, householdId, null);
 
   useEffect(() => {
     if (!open) return;
@@ -244,18 +256,28 @@ export function EditChoreTemplateDialog({
   const [frequency, setFrequency] = useState<ChoreFrequency>(initialFrequency);
   const [isActive, setIsActive] = useState(initialIsActive);
   const titleId = `edit-chore-dialog-${choreId}`;
+  const { showFeedback } = useChoresFeedback();
+
+  const handleUpdateAction = async (
+    prevState: ChoreTemplateActionState,
+    formData: FormData
+  ): Promise<ChoreTemplateActionState> => {
+    const nextState = await updateChoreTemplateAction(prevState, formData);
+    if (nextState.status === "success") {
+      setOpen(false);
+      showFeedback({
+        title: "Tugas master berhasil diperbarui",
+        message: nextState.message ?? "Perubahan tugas master berhasil disimpan.",
+      });
+    }
+    return nextState;
+  };
 
   const [rawState, formAction, pending] = useActionState(
-    updateChoreTemplateAction,
+    handleUpdateAction,
     INITIAL_CHORE_TEMPLATE_STATE
   );
   const state = resolveScopedChoreTemplateState(rawState, householdId, choreId);
-
-  useEffect(() => {
-    if (state.status === "success") {
-      setOpen(false);
-    }
-  }, [state]);
 
   useEffect(() => {
     if (!open) return;
@@ -453,18 +475,29 @@ export function DeleteChoreTemplateDialog({
 }) {
   const [open, setOpen] = useState(false);
   const titleId = `delete-chore-dialog-${choreId}`;
+  const { showFeedback } = useChoresFeedback();
+
+  const handleDeleteAction = async (
+    prevState: ChoreTemplateActionState,
+    formData: FormData
+  ): Promise<ChoreTemplateActionState> => {
+    const nextState = await deleteChoreTemplateAction(prevState, formData);
+    if (nextState.status === "success") {
+      setOpen(false);
+      showFeedback({
+        title: "Tugas master berhasil dihapus",
+        message:
+          nextState.message ?? `Tugas master "${choreTitle}" berhasil dihapus.`,
+      });
+    }
+    return nextState;
+  };
 
   const [rawState, formAction, pending] = useActionState(
-    deleteChoreTemplateAction,
+    handleDeleteAction,
     INITIAL_CHORE_TEMPLATE_STATE
   );
   const state = resolveScopedChoreTemplateState(rawState, householdId, choreId);
-
-  useEffect(() => {
-    if (state.status === "success") {
-      setOpen(false);
-    }
-  }, [state]);
 
   useEffect(() => {
     if (!open) return;

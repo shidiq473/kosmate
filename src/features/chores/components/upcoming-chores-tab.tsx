@@ -1,7 +1,6 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useState } from "react";
 import {
   CalendarClock,
   ChevronLeft,
@@ -14,7 +13,6 @@ import { Badge } from "@/components/ui/badge";
 import { Surface } from "@/components/ui/surface";
 import { EmptyState } from "@/components/feedback/empty-state";
 import { formatDateId } from "@/domain";
-import { AuthAlert } from "@/features/auth/components/auth-alert";
 import {
   CHORE_UPCOMING_QUICK_FILTERS,
   CHORE_UPCOMING_QUICK_FILTER_LABELS,
@@ -99,27 +97,8 @@ export function UpcomingChoresTab({
   activeMembers: ChoreMemberOption[];
   activeTemplates: ScheduleChoreOption[];
 }) {
-  const [completionMessage, setCompletionMessage] = useState<string | null>(
-    null
-  );
-  const handleCompleted = useCallback((msg: string) => {
-    setCompletionMessage(msg);
-  }, []);
-
   return (
     <div className="space-y-4">
-      {completionMessage ? (
-        <AuthAlert variant="success" title="Tugas piket selesai">
-          {completionMessage}{" "}
-          <Link
-            href={`${basePath}?tab=history`}
-            className="font-semibold underline"
-          >
-            Lihat di Riwayat Selesai
-          </Link>
-        </AuthAlert>
-      ) : null}
-
       <Surface className="space-y-3 p-4">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="flex flex-wrap items-center gap-1.5">
@@ -302,7 +281,6 @@ export function UpcomingChoresTab({
                             frequency={item.choreFrequency}
                             choreIsActive={item.choreIsActive}
                             assignedToName={item.assignedToName}
-                            onCompleted={handleCompleted}
                           />
                         ) : null}
                         {item.canDelete ? (
