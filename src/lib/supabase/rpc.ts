@@ -19,6 +19,7 @@ import {
   type InvitationStatus,
   type MemberStatus,
   type MoneyString,
+  type SettlementStatus,
   type SplitMethod,
   assertPositiveTransactionAmount,
   toMoneyString,
@@ -155,6 +156,66 @@ export interface VoidExpenseRpcResult {
   expenseId: string;
   status: ExpenseStatus;
   voidedAt: string;
+}
+
+export interface RecordSettlementRpcInput {
+  householdId: string;
+  payerId: string;
+  payeeId: string;
+  amount: bigint;
+  paymentDate: string;
+  paymentMethod?: string | null;
+  notes?: string | null;
+  idempotencyKey: string;
+}
+
+export interface RecordSettlementRpcResult {
+  settlementId: string;
+  status: SettlementStatus;
+  replayed: boolean;
+}
+
+export interface ConfirmSettlementRpcResult {
+  settlementId: string;
+  status: SettlementStatus;
+  confirmedAt: string;
+}
+
+export interface CancelPendingSettlementRpcInput {
+  settlementId: string;
+  reason?: string | null;
+}
+
+export interface CancelPendingSettlementRpcResult {
+  settlementId: string;
+  status: SettlementStatus;
+  cancelledAt: string;
+}
+
+export interface ReverseCompletedSettlementRpcInput {
+  settlementId: string;
+  reason: string;
+  idempotencyKey: string;
+}
+
+export interface ReverseCompletedSettlementRpcResult {
+  originalSettlementId: string;
+  reversalSettlementId: string;
+  reversedAt: string;
+}
+
+export type SettlementFollowUpAction = "remind" | "escalate";
+
+export interface RemindOrEscalateSettlementRpcInput {
+  settlementId: string;
+  action: SettlementFollowUpAction;
+  note?: string | null;
+}
+
+export interface RemindOrEscalateSettlementRpcResult {
+  settlementId: string;
+  actionApplied: string;
+  actionAt: string;
 }
 
 export interface HouseholdMemberBalanceRecord {
@@ -593,6 +654,161 @@ export async function rpcVoidExpense(
       expenseId: data[0].expense_id,
       status: data[0].status,
       voidedAt: data[0].voided_at,
+    },
+    error: null,
+  };
+}
+
+/**
+ * Wrapper bertipe ketat untuk RPC #10 `record_settlement`.
+ */
+export async function rpcRecordSettlement(
+  client: KosMateSupabaseClient,
+  input: RecordSettlementRpcInput
+): Promise<{
+  data: RecordSettlementRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc("record_settlement", {
+    p_household_id: input.householdId,
+    p_payer_id: input.payerId,
+    p_payee_id: input.payeeId,
+    p_amount: bigintToRpcNumber(input.amount),
+    p_payment_date: input.paymentDate,
+    p_payment_method: input.paymentMethod ?? "",
+    p_notes: input.notes ?? "",
+    p_idempotency_key: input.idempotencyKey,
+  });
+
+  if (error || !data || !data[0]?.settlement_id) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  return {
+    data: {
+      settlementId: data[0].settlement_id,
+      status: data[0].status,
+      replayed: Boolean(data[0].replayed),
+    },
+    error: null,
+  };
+}
+
+/**
+ * Wrapper bertipe ketat untuk RPC #11 `confirm_settlement`.
+ */
+export async function rpcConfirmSettlement(
+  client: KosMateSupabaseClient,
+  settlementId: string
+): Promise<{
+  data: ConfirmSettlementRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc("confirm_settlement", {
+    p_settlement_id: settlementId,
+  });
+
+  if (error || !data || !data[0]?.settlement_id) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  return {
+    data: {
+      settlementId: data[0].settlement_id,
+      status: data[0].status,
+      confirmedAt: data[0].confirmed_at,
+    },
+    error: null,
+  };
+}
+
+/**
+ * Wrapper bertipe ketat untuk RPC #12 `cancel_pending_settlement`.
+ */
+export async function rpcCancelPendingSettlement(
+  client: KosMateSupabaseClient,
+  input: CancelPendingSettlementRpcInput
+): Promise<{
+  data: CancelPendingSettlementRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc("cancel_pending_settlement", {
+    p_settlement_id: input.settlementId,
+    p_reason: input.reason ?? undefined,
+  });
+
+  if (error || !data || !data[0]?.settlement_id) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  return {
+    data: {
+      settlementId: data[0].settlement_id,
+      status: data[0].status,
+      cancelledAt: data[0].cancelled_at,
+    },
+    error: null,
+  };
+}
+
+/**
+ * Wrapper bertipe ketat untuk RPC #13 `reverse_completed_settlement`.
+ */
+export async function rpcReverseCompletedSettlement(
+  client: KosMateSupabaseClient,
+  input: ReverseCompletedSettlementRpcInput
+): Promise<{
+  data: ReverseCompletedSettlementRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc("reverse_completed_settlement", {
+    p_settlement_id: input.settlementId,
+    p_reason: input.reason,
+    p_idempotency_key: input.idempotencyKey,
+  });
+
+  if (error || !data || !data[0]?.reversal_settlement_id) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  return {
+    data: {
+      originalSettlementId: data[0].original_settlement_id,
+      reversalSettlementId: data[0].reversal_settlement_id,
+      reversedAt: data[0].reversed_at,
+    },
+    error: null,
+  };
+}
+
+/**
+ * Wrapper bertipe ketat untuk RPC #14 `remind_or_escalate_pending_settlement`.
+ */
+export async function rpcRemindOrEscalatePendingSettlement(
+  client: KosMateSupabaseClient,
+  input: RemindOrEscalateSettlementRpcInput
+): Promise<{
+  data: RemindOrEscalateSettlementRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc(
+    "remind_or_escalate_pending_settlement",
+    {
+      p_settlement_id: input.settlementId,
+      p_action: input.action,
+      p_note: input.note ?? undefined,
+    }
+  );
+
+  if (error || !data || !data[0]?.settlement_id) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  return {
+    data: {
+      settlementId: data[0].settlement_id,
+      actionApplied: data[0].action_applied,
+      actionAt: data[0].action_at,
     },
     error: null,
   };

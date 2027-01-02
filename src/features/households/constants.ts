@@ -18,7 +18,12 @@ export const ONBOARDING_ROUTE_PATH = "/onboarding";
 export const JOIN_ROUTE_PATH = "/join";
 export const DASHBOARD_ENTRY_ROUTE_PATH = "/dashboard";
 
-export const ALLOWED_HOUSEHOLD_SUBPATHS = ["", "/members", "/expenses"] as const;
+export const ALLOWED_HOUSEHOLD_SUBPATHS = [
+  "",
+  "/members",
+  "/expenses",
+  "/settlements",
+] as const;
 export type AllowedHouseholdSubpath = (typeof ALLOWED_HOUSEHOLD_SUBPATHS)[number];
 
 export interface HouseholdTimezoneOption {
@@ -73,9 +78,13 @@ export function buildHouseholdExpenseEditPath(
   return `${buildHouseholdExpenseDetailPath(householdId, expenseId)}/edit`;
 }
 
+export function buildHouseholdSettlementsPath(householdId: string): string {
+  return `${buildHouseholdPath(householdId)}/settlements`;
+}
+
 /**
  * Mengizinkan hanya subpath household yang terdaftar saat perpindahan konteks.
- * Nilai selain `/members` dan `/expenses` selalu dikembalikan ke root `/h/[householdId]`.
+ * Nilai selain `/members`, `/expenses`, dan `/settlements` selalu dikembalikan ke root `/h/[householdId]`.
  */
 export function sanitizeHouseholdSubpath(
   raw: string | null | undefined
@@ -98,6 +107,15 @@ export function sanitizeHouseholdSubpath(
     /^\/h\/[^/]+\/expenses(?:\/|\?|$)/.test(trimmed)
   ) {
     return "/expenses";
+  }
+  if (
+    trimmed === "/settlements" ||
+    trimmed === "settlements" ||
+    trimmed.startsWith("/settlements/") ||
+    trimmed.startsWith("/settlements?") ||
+    /^\/h\/[^/]+\/settlements(?:\/|\?|$)/.test(trimmed)
+  ) {
+    return "/settlements";
   }
   return "";
 }

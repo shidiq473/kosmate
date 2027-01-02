@@ -2,11 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Layers, ReceiptText, UserCircle2, Users } from "lucide-react";
+import { Home, ReceiptText, Scale, UserCircle2, Users } from "lucide-react";
 import {
   buildHouseholdExpensesPath,
   buildHouseholdMembersPath,
   buildHouseholdPath,
+  buildHouseholdSettlementsPath,
 } from "../constants";
 
 export interface HouseholdNavLinksProps {
@@ -21,11 +22,14 @@ export function HouseholdNavLinks({
   const pathname = usePathname();
   const overviewPath = buildHouseholdPath(householdId);
   const expensesPath = buildHouseholdExpensesPath(householdId);
+  const settlementsPath = buildHouseholdSettlementsPath(householdId);
   const membersPath = buildHouseholdMembersPath(householdId);
 
   const isOverviewActive = pathname === overviewPath;
   const isExpensesActive =
     pathname === expensesPath || pathname.startsWith(`${expensesPath}/`);
+  const isSettlementsActive =
+    pathname === settlementsPath || pathname.startsWith(`${settlementsPath}/`);
   const isMembersActive =
     pathname === membersPath || pathname.startsWith(`${membersPath}/`);
 
@@ -42,6 +46,12 @@ export function HouseholdNavLinks({
         href: expensesPath,
         active: isExpensesActive,
         icon: ReceiptText,
+      },
+      {
+        label: "Tagihan & Saldo",
+        href: settlementsPath,
+        active: isSettlementsActive,
+        icon: Scale,
       },
       {
         label: "Anggota & Undangan",
@@ -89,16 +99,16 @@ export function HouseholdNavLinks({
       icon: ReceiptText,
     },
     {
+      label: "Tagihan",
+      href: settlementsPath,
+      active: isSettlementsActive,
+      icon: Scale,
+    },
+    {
       label: "Anggota",
       href: membersPath,
       active: isMembersActive,
       icon: Users,
-    },
-    {
-      label: "Kelompok",
-      href: "/onboarding?mode=switch",
-      active: false,
-      icon: Layers,
     },
     {
       label: "Profil",

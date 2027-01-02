@@ -8,12 +8,17 @@ import {
   queryHouseholdMemberBalances,
   rpcAcceptHouseholdInvitation,
   rpcAmendExpenseWithShares,
+  rpcCancelPendingSettlement,
   rpcCompleteChoreAndScheduleNext,
+  rpcConfirmSettlement,
   rpcCreateExpenseWithShares,
   rpcCreateHouseholdInvitation,
   rpcCreateHouseholdWithAdmin,
   rpcGetHouseholdMemberDirectory,
   rpcPreviewHouseholdInvitation,
+  rpcRecordSettlement,
+  rpcRemindOrEscalatePendingSettlement,
+  rpcReverseCompletedSettlement,
   rpcRevokeHouseholdInvitation,
   rpcVoidExpense,
   serializeSharesForExpenseRpc,
@@ -420,5 +425,183 @@ describe("Phase 1.1 — Strict Supabase RPC & BIGINT boundary mappers (MEDIUM-04
     });
     expect(empty.data).toBeNull();
     expect(empty.error?.message).toBe("EMPTY_RPC_RESPONSE");
+  });
+
+  it("wraps all five Phase 3B settlement RPCs strictly with error and empty-response handling", async () => {
+    const idemKey = "88888888-8888-4888-8888-888888888888";
+    const rpcSpy = vi.fn(async (name: string) => {
+      if (name === "record_settlement") {
+        return {
+          data: [{ settlement_id: "st-1", status: "pending", replayed: false }],
+          error: null,
+        };
+      }
+      if (name === "confirm_settlement") {
+        return {
+          data: [
+            {
+              settlement_id: "st-1",
+              status: "completed",
+              confirmed_at: "2027-01-02T10:00:00Z",
+            },
+          ],
+          error: null,
+        };
+      }
+      if (name === "cancel_pending_settlement") {
+        return {
+          data: [
+            {
+              settlement_id: "st-1",
+              status: "cancelled",
+              cancelled_at: "2027-01-02T10:05:00Z",
+            },
+          ],
+          error: null,
+        };
+      }
+      if (name === "reverse_completed_settlement") {
+        return {
+          data: [
+            {
+              original_settlement_id: "st-1",
+              reversal_settlement_id: "st-rev-1",
+              reversed_at: "2027-01-02T11:00:00Z",
+            },
+          ],
+          error: null,
+        };
+      }
+      return {
+        data: [
+          {
+            settlement_id: "st-1",
+            action_applied: "escalate",
+            action_at: "2027-01-02T12:00:00Z",
+          },
+        ],
+        error: null,
+      };
+    });
+
+    const client = { rpc: rpcSpy } as unknown as KosMateSupabaseClient;
+
+    const rec = await rpcRecordSettlement(client, {
+      householdId: "hh-1",
+      payerId: "u-b",
+      payeeId: "u-a",
+      amount: 100_000n,
+      paymentDate: "2027-01-02",
+      paymentMethod: "Transfer Bank",
+      notes: null,
+      idempotencyKey: idemKey,
+    });
+    expect(rpcSpy).toHaveBeenCalledWith("record_settlement", {
+      p_household_id: "hh-1",
+      p_payer_id: "u-b",
+      p_payee_id: "u-a",
+      p_amount: 100_000,
+      p_payment_date: "2027-01-02",
+      p_payment_method: "Transfer Bank",
+      p_notes: "",
+      p_idempotency_key: idemKey,
+    });
+    expect(rec).toEqual({
+      data: { settlementId: "st-1", status: "pending", replayed: false },
+      error: null,
+    });
+
+    const conf = await rpcConfirmSettlement(client, "st-1");
+    expect(rpcSpy).toHaveBeenCalledWith("confirm_settlement", {
+      p_settlement_id: "st-1",
+    });
+    expect(conf).toEqual({
+      data: {
+        settlementId: "st-1",
+        status: "completed",
+        confirmedAt: "2027-01-02T10:00:00Z",
+      },
+      error: null,
+    });
+
+    const canc = await rpcCancelPendingSettlement(client, {
+      settlementId: "st-1",
+      reason: "Salah nominal",
+    });
+    expect(rpcSpy).toHaveBeenCalledWith("cancel_pending_settlement", {
+      p_settlement_id: "st-1",
+      p_reason: "Salah nominal",
+    });
+    expect(canc).toEqual({
+      data: {
+        settlementId: "st-1",
+        status: "cancelled",
+        cancelledAt: "2027-01-02T10:05:00Z",
+      },
+      error: null,
+    });
+
+    const rev = await rpcReverseCompletedSettlement(client, {
+      settlementId: "st-1",
+      reason: "Salah konfirmasi",
+      idempotencyKey: idemKey,
+    });
+    expect(rpcSpy).toHaveBeenCalledWith("reverse_completed_settlement", {
+      p_settlement_id: "st-1",
+      p_reason: "Salah konfirmasi",
+      p_idempotency_key: idemKey,
+    });
+    expect(rev).toEqual({
+      data: {
+        originalSettlementId: "st-1",
+        reversalSettlementId: "st-rev-1",
+        reversedAt: "2027-01-02T11:00:00Z",
+      },
+      error: null,
+    });
+
+    const followUp = await rpcRemindOrEscalatePendingSettlement(client, {
+      settlementId: "st-1",
+      action: "escalate",
+      note: "Belum dikonfirmasi 3 hari",
+    });
+    expect(rpcSpy).toHaveBeenCalledWith(
+      "remind_or_escalate_pending_settlement",
+      {
+        p_settlement_id: "st-1",
+        p_action: "escalate",
+        p_note: "Belum dikonfirmasi 3 hari",
+      }
+    );
+    expect(followUp).toEqual({
+      data: {
+        settlementId: "st-1",
+        actionApplied: "escalate",
+        actionAt: "2027-01-02T12:00:00Z",
+      },
+      error: null,
+    });
+
+    const emptyClient = {
+      rpc: vi.fn(async () => ({ data: [], error: null })),
+    } as unknown as KosMateSupabaseClient;
+    expect((await rpcConfirmSettlement(emptyClient, "st-1")).error?.message).toBe(
+      "EMPTY_RPC_RESPONSE"
+    );
+
+    const errClient = {
+      rpc: vi.fn(async () => ({
+        data: null,
+        error: { code: "P0001", message: "REMIND_RATE_LIMITED" },
+      })),
+    } as unknown as KosMateSupabaseClient;
+    expect(
+      (
+        await rpcRemindOrEscalatePendingSettlement(errClient, {
+          settlementId: "st-1",
+          action: "remind",
+        })
+      ).error?.message
+    ).toBe("REMIND_RATE_LIMITED");
   });
 });

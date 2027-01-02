@@ -4,6 +4,7 @@ import {
   CalendarClock,
   MapPin,
   ReceiptText,
+  Scale,
   ShieldCheck,
   UserCheck,
   Users,
@@ -16,6 +17,7 @@ import { AuthAlert } from "@/features/auth/components/auth-alert";
 import {
   buildHouseholdExpensesPath,
   buildHouseholdMembersPath,
+  buildHouseholdSettlementsPath,
 } from "@/features/households/constants";
 import { getVerifiedHouseholdContext } from "@/features/households/queries";
 
@@ -60,6 +62,7 @@ export default async function HouseholdLandingPage({
   const context = await getVerifiedHouseholdContext(householdId);
   const roleLabel = HOUSEHOLD_ROLE_LABELS[context.membership.role];
   const expensesPath = buildHouseholdExpensesPath(context.household.id);
+  const settlementsPath = buildHouseholdSettlementsPath(context.household.id);
   const membersPath = buildHouseholdMembersPath(context.household.id);
 
   return (
@@ -82,6 +85,13 @@ export default async function HouseholdLandingPage({
             >
               <ReceiptText className="h-3.5 w-3.5" strokeWidth={1.75} />
               Pengeluaran
+            </Link>
+            <Link
+              href={settlementsPath}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-muted"
+            >
+              <Scale className="h-3.5 w-3.5 text-forest" strokeWidth={1.75} />
+              Tagihan &amp; Saldo
             </Link>
             <Link
               href={membersPath}
