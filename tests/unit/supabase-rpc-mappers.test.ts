@@ -7,12 +7,15 @@ import {
   dbIntToMoneyString,
   queryHouseholdMemberBalances,
   rpcAcceptHouseholdInvitation,
+  rpcAmendExpenseWithShares,
   rpcCompleteChoreAndScheduleNext,
+  rpcCreateExpenseWithShares,
   rpcCreateHouseholdInvitation,
   rpcCreateHouseholdWithAdmin,
   rpcGetHouseholdMemberDirectory,
   rpcPreviewHouseholdInvitation,
   rpcRevokeHouseholdInvitation,
+  rpcVoidExpense,
   serializeSharesForExpenseRpc,
 } from "@/lib/supabase/rpc";
 
@@ -270,5 +273,152 @@ describe("Phase 1.1 — Strict Supabase RPC & BIGINT boundary mappers (MEDIUM-04
       data: { householdId: "hh-joined-1", role: "member" },
       error: null,
     });
+  });
+
+  it("wraps create_expense_with_shares (10-arg), amend_expense_with_shares, and void_expense strictly", async () => {
+    const shares = calculateExpenseShares({
+      method: "equal",
+      totalAmount: 100_000n,
+      participantIds: ["u-a", "u-b", "u-c"],
+    });
+    const idemKey = "99999999-9999-4999-8999-999999999999";
+
+    const rpcSpy = vi.fn(async (name: string) => {
+      if (name === "create_expense_with_shares") {
+        return {
+          data: [{ expense_id: "exp-1", version: 1, replayed: true }],
+          error: null,
+        };
+      }
+      if (name === "amend_expense_with_shares") {
+        return {
+          data: [
+            {
+              new_expense_id: "exp-2",
+              previous_expense_id: "exp-1",
+              version: 2,
+            },
+          ],
+          error: null,
+        };
+      }
+      return {
+        data: [
+          {
+            expense_id: "exp-2",
+            status: "voided",
+            voided_at: "2027-01-02T09:00:00Z",
+          },
+        ],
+        error: null,
+      };
+    });
+
+    const client = { rpc: rpcSpy } as unknown as KosMateSupabaseClient;
+
+    const created = await rpcCreateExpenseWithShares(client, {
+      householdId: "hh-1",
+      title: "Token Listrik",
+      category: "utilities",
+      amount: 100_000n,
+      paidBy: "u-a",
+      splitMethod: "equal",
+      expenseDate: "2027-01-02",
+      notes: null,
+      shares,
+      idempotencyKey: idemKey,
+    });
+    expect(rpcSpy).toHaveBeenCalledWith("create_expense_with_shares", {
+      p_household_id: "hh-1",
+      p_title: "Token Listrik",
+      p_category: "utilities",
+      p_amount: 100_000,
+      p_paid_by: "u-a",
+      p_split_method: "equal",
+      p_expense_date: "2027-01-02",
+      p_notes: "",
+      p_shares: serializeSharesForExpenseRpc(shares),
+      p_idempotency_key: idemKey,
+    });
+    expect(created).toEqual({
+      data: { expenseId: "exp-1", version: 1, replayed: true },
+      error: null,
+    });
+
+    const amended = await rpcAmendExpenseWithShares(client, {
+      expenseId: "exp-1",
+      title: "Token Listrik Revisi",
+      category: "utilities",
+      amount: 100_000n,
+      paidBy: "u-a",
+      splitMethod: "equal",
+      expenseDate: "2027-01-02",
+      notes: "Koreksi nominal",
+      amendReason: "Salah ketik struk",
+      shares,
+    });
+    expect(rpcSpy).toHaveBeenCalledWith("amend_expense_with_shares", {
+      p_expense_id: "exp-1",
+      p_title: "Token Listrik Revisi",
+      p_category: "utilities",
+      p_amount: 100_000,
+      p_paid_by: "u-a",
+      p_split_method: "equal",
+      p_expense_date: "2027-01-02",
+      p_notes: "Koreksi nominal",
+      p_amend_reason: "Salah ketik struk",
+      p_shares: serializeSharesForExpenseRpc(shares),
+    });
+    expect(amended).toEqual({
+      data: { newExpenseId: "exp-2", previousExpenseId: "exp-1", version: 2 },
+      error: null,
+    });
+
+    const voided = await rpcVoidExpense(client, {
+      expenseId: "exp-2",
+      reason: "Transaksi ganda",
+    });
+    expect(rpcSpy).toHaveBeenCalledWith("void_expense", {
+      p_expense_id: "exp-2",
+      p_reason: "Transaksi ganda",
+    });
+    expect(voided).toEqual({
+      data: {
+        expenseId: "exp-2",
+        status: "voided",
+        voidedAt: "2027-01-02T09:00:00Z",
+      },
+      error: null,
+    });
+
+    // Empty response and error propagation
+    const errClient = {
+      rpc: vi.fn(async () => ({
+        data: null,
+        error: { code: "P0001", message: "PENDING_SETTLEMENT_CONFLICT" },
+      })),
+    } as unknown as KosMateSupabaseClient;
+    const failed = await rpcVoidExpense(errClient, {
+      expenseId: "exp-2",
+      reason: "Alasan valid",
+    });
+    expect(failed.data).toBeNull();
+    expect(failed.error?.message).toBe("PENDING_SETTLEMENT_CONFLICT");
+
+    const emptyClient = {
+      rpc: vi.fn(async () => ({ data: [], error: null })),
+    } as unknown as KosMateSupabaseClient;
+    const empty = await rpcCreateExpenseWithShares(emptyClient, {
+      householdId: "hh-1",
+      title: "Galon",
+      category: "gas_water",
+      amount: 100_000n,
+      paidBy: "u-a",
+      splitMethod: "equal",
+      expenseDate: "2027-01-02",
+      shares,
+    });
+    expect(empty.data).toBeNull();
+    expect(empty.error?.message).toBe("EMPTY_RPC_RESPONSE");
   });
 });

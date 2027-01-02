@@ -13,10 +13,13 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   DomainError,
   type CalculatedExpenseShare,
+  type ExpenseCategory,
+  type ExpenseStatus,
   type HouseholdRole,
   type InvitationStatus,
   type MemberStatus,
   type MoneyString,
+  type SplitMethod,
   assertPositiveTransactionAmount,
   toMoneyString,
 } from "@/domain";
@@ -103,6 +106,55 @@ export interface MemberDirectoryRow {
 export interface CompleteChoreRpcResult {
   completedAssignmentId: string;
   nextAssignmentId: string | null;
+}
+
+export interface CreateExpenseRpcInput {
+  householdId: string;
+  title: string;
+  category: ExpenseCategory;
+  amount: bigint;
+  paidBy: string;
+  splitMethod: SplitMethod;
+  expenseDate: string;
+  notes?: string | null;
+  shares: readonly CalculatedExpenseShare[];
+  idempotencyKey?: string | null;
+}
+
+export interface CreateExpenseRpcResult {
+  expenseId: string;
+  version: number;
+  replayed: boolean;
+}
+
+export interface AmendExpenseRpcInput {
+  expenseId: string;
+  title: string;
+  category: ExpenseCategory;
+  amount: bigint;
+  paidBy: string;
+  splitMethod: SplitMethod;
+  expenseDate: string;
+  notes?: string | null;
+  amendReason: string;
+  shares: readonly CalculatedExpenseShare[];
+}
+
+export interface AmendExpenseRpcResult {
+  newExpenseId: string;
+  previousExpenseId: string;
+  version: number;
+}
+
+export interface VoidExpenseRpcInput {
+  expenseId: string;
+  reason: string;
+}
+
+export interface VoidExpenseRpcResult {
+  expenseId: string;
+  status: ExpenseStatus;
+  voidedAt: string;
 }
 
 export interface HouseholdMemberBalanceRecord {
@@ -438,6 +490,109 @@ export async function rpcCompleteChoreAndScheduleNext(
     data: {
       completedAssignmentId: data[0].completed_assignment_id,
       nextAssignmentId: data[0].next_assignment_id ?? null,
+    },
+    error: null,
+  };
+}
+
+/**
+ * Wrapper bertipe ketat untuk RPC #7 `create_expense_with_shares` (10 parameter, migration 00011).
+ */
+export async function rpcCreateExpenseWithShares(
+  client: KosMateSupabaseClient,
+  input: CreateExpenseRpcInput
+): Promise<{
+  data: CreateExpenseRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc("create_expense_with_shares", {
+    p_household_id: input.householdId,
+    p_title: input.title,
+    p_category: input.category,
+    p_amount: bigintToRpcNumber(input.amount),
+    p_paid_by: input.paidBy,
+    p_split_method: input.splitMethod,
+    p_expense_date: input.expenseDate,
+    p_notes: input.notes ?? "",
+    p_shares: serializeSharesForExpenseRpc(input.shares),
+    p_idempotency_key: input.idempotencyKey ?? undefined,
+  });
+
+  if (error || !data || !data[0]?.expense_id) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  return {
+    data: {
+      expenseId: data[0].expense_id,
+      version: data[0].version,
+      replayed: Boolean(data[0].replayed),
+    },
+    error: null,
+  };
+}
+
+/**
+ * Wrapper bertipe ketat untuk RPC #8 `amend_expense_with_shares`.
+ */
+export async function rpcAmendExpenseWithShares(
+  client: KosMateSupabaseClient,
+  input: AmendExpenseRpcInput
+): Promise<{
+  data: AmendExpenseRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc("amend_expense_with_shares", {
+    p_expense_id: input.expenseId,
+    p_title: input.title,
+    p_category: input.category,
+    p_amount: bigintToRpcNumber(input.amount),
+    p_paid_by: input.paidBy,
+    p_split_method: input.splitMethod,
+    p_expense_date: input.expenseDate,
+    p_notes: input.notes ?? "",
+    p_amend_reason: input.amendReason,
+    p_shares: serializeSharesForExpenseRpc(input.shares),
+  });
+
+  if (error || !data || !data[0]?.new_expense_id) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  return {
+    data: {
+      newExpenseId: data[0].new_expense_id,
+      previousExpenseId: data[0].previous_expense_id,
+      version: data[0].version,
+    },
+    error: null,
+  };
+}
+
+/**
+ * Wrapper bertipe ketat untuk RPC #9 `void_expense`.
+ */
+export async function rpcVoidExpense(
+  client: KosMateSupabaseClient,
+  input: VoidExpenseRpcInput
+): Promise<{
+  data: VoidExpenseRpcResult | null;
+  error: { code?: string; message: string } | null;
+}> {
+  const { data, error } = await client.rpc("void_expense", {
+    p_expense_id: input.expenseId,
+    p_reason: input.reason,
+  });
+
+  if (error || !data || !data[0]?.expense_id) {
+    return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
+  }
+
+  return {
+    data: {
+      expenseId: data[0].expense_id,
+      status: data[0].status,
+      voidedAt: data[0].voided_at,
     },
     error: null,
   };

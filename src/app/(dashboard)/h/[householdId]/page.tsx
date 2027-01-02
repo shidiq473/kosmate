@@ -1,12 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { CalendarClock, MapPin, ShieldCheck, UserCheck, Users } from "lucide-react";
+import {
+  CalendarClock,
+  MapPin,
+  ReceiptText,
+  ShieldCheck,
+  UserCheck,
+  Users,
+} from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Surface } from "@/components/ui/surface";
 import { PageHeader } from "@/components/layout/page-header";
 import { HOUSEHOLD_ROLE_LABELS } from "@/domain";
 import { AuthAlert } from "@/features/auth/components/auth-alert";
-import { buildHouseholdMembersPath } from "@/features/households/constants";
+import {
+  buildHouseholdExpensesPath,
+  buildHouseholdMembersPath,
+} from "@/features/households/constants";
 import { getVerifiedHouseholdContext } from "@/features/households/queries";
 
 export const dynamic = "force-dynamic";
@@ -49,6 +59,7 @@ export default async function HouseholdLandingPage({
 
   const context = await getVerifiedHouseholdContext(householdId);
   const roleLabel = HOUSEHOLD_ROLE_LABELS[context.membership.role];
+  const expensesPath = buildHouseholdExpensesPath(context.household.id);
   const membersPath = buildHouseholdMembersPath(context.household.id);
 
   return (
@@ -65,6 +76,13 @@ export default async function HouseholdLandingPage({
             <Badge variant={context.membership.role === "admin" ? "forest" : "sage"}>
               {roleLabel} Aktif
             </Badge>
+            <Link
+              href={expensesPath}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md bg-forest px-3 text-xs font-medium text-white transition-colors hover:bg-forest-hover"
+            >
+              <ReceiptText className="h-3.5 w-3.5" strokeWidth={1.75} />
+              Pengeluaran
+            </Link>
             <Link
               href={membersPath}
               className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-muted"

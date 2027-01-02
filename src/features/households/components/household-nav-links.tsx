@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, Layers, UserCircle2, Users } from "lucide-react";
+import { Home, Layers, ReceiptText, UserCircle2, Users } from "lucide-react";
 import {
+  buildHouseholdExpensesPath,
   buildHouseholdMembersPath,
   buildHouseholdPath,
 } from "../constants";
@@ -19,9 +20,12 @@ export function HouseholdNavLinks({
 }: HouseholdNavLinksProps) {
   const pathname = usePathname();
   const overviewPath = buildHouseholdPath(householdId);
+  const expensesPath = buildHouseholdExpensesPath(householdId);
   const membersPath = buildHouseholdMembersPath(householdId);
 
   const isOverviewActive = pathname === overviewPath;
+  const isExpensesActive =
+    pathname === expensesPath || pathname.startsWith(`${expensesPath}/`);
   const isMembersActive =
     pathname === membersPath || pathname.startsWith(`${membersPath}/`);
 
@@ -32,6 +36,12 @@ export function HouseholdNavLinks({
         href: overviewPath,
         active: isOverviewActive,
         icon: Home,
+      },
+      {
+        label: "Pengeluaran",
+        href: expensesPath,
+        active: isExpensesActive,
+        icon: ReceiptText,
       },
       {
         label: "Anggota & Undangan",
@@ -73,6 +83,12 @@ export function HouseholdNavLinks({
       icon: Home,
     },
     {
+      label: "Pengeluaran",
+      href: expensesPath,
+      active: isExpensesActive,
+      icon: ReceiptText,
+    },
+    {
       label: "Anggota",
       href: membersPath,
       active: isMembersActive,
@@ -97,7 +113,7 @@ export function HouseholdNavLinks({
       aria-label="Navigasi bawah mobile"
       className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-surface/95 backdrop-blur lg:hidden"
     >
-      <div className="mx-auto grid max-w-lg grid-cols-4 px-2 py-1.5">
+      <div className="mx-auto grid max-w-lg grid-cols-5 px-1.5 py-1.5">
         {mobileItems.map((item) => {
           const Icon = item.icon;
           return (
