@@ -709,4 +709,74 @@ describe("Phase 1.1 — Strict Supabase RPC & BIGINT boundary mappers (MEDIUM-04
     expect(leaveErr.data).toBeNull();
     expect(leaveErr.error?.message).toBe("NON_ZERO_BALANCE_OR_PENDING");
   });
+
+  it("wraps complete_chore_and_schedule_next strictly with notes, null normalization, empty response, and errors", async () => {
+    const rpcSpy = vi.fn(async () => ({
+      data: [
+        {
+          completed_assignment_id: "assign-1",
+          next_assignment_id: "assign-2",
+        },
+      ],
+      error: null,
+    }));
+    const client = { rpc: rpcSpy } as unknown as KosMateSupabaseClient;
+
+    const completedWithNotes = await rpcCompleteChoreAndScheduleNext(
+      client,
+      "assign-1",
+      "Sudah disapu dan dipel"
+    );
+    expect(rpcSpy).toHaveBeenCalledWith("complete_chore_and_schedule_next", {
+      p_assignment_id: "assign-1",
+      p_notes: "Sudah disapu dan dipel",
+    });
+    expect(completedWithNotes).toEqual({
+      data: {
+        completedAssignmentId: "assign-1",
+        nextAssignmentId: "assign-2",
+      },
+      error: null,
+    });
+
+    await rpcCompleteChoreAndScheduleNext(client, "assign-1", null);
+    expect(rpcSpy).toHaveBeenCalledWith("complete_chore_and_schedule_next", {
+      p_assignment_id: "assign-1",
+      p_notes: undefined,
+    });
+
+    const emptyClient = {
+      rpc: vi.fn(async () => ({ data: [], error: null })),
+    } as unknown as KosMateSupabaseClient;
+    expect(
+      (await rpcCompleteChoreAndScheduleNext(emptyClient, "assign-1")).error
+        ?.message
+    ).toBe("EMPTY_RPC_RESPONSE");
+
+    const alreadyDoneClient = {
+      rpc: vi.fn(async () => ({
+        data: null,
+        error: { code: "P0001", message: "CHORE_ALREADY_COMPLETED" },
+      })),
+    } as unknown as KosMateSupabaseClient;
+    const alreadyDoneRes = await rpcCompleteChoreAndScheduleNext(
+      alreadyDoneClient,
+      "assign-1"
+    );
+    expect(alreadyDoneRes.data).toBeNull();
+    expect(alreadyDoneRes.error?.message).toBe("CHORE_ALREADY_COMPLETED");
+
+    const forbiddenClient = {
+      rpc: vi.fn(async () => ({
+        data: null,
+        error: { code: "P0001", message: "FORBIDDEN_NOT_ASSIGNEE_OR_ADMIN" },
+      })),
+    } as unknown as KosMateSupabaseClient;
+    const forbiddenRes = await rpcCompleteChoreAndScheduleNext(
+      forbiddenClient,
+      "assign-1"
+    );
+    expect(forbiddenRes.data).toBeNull();
+    expect(forbiddenRes.error?.message).toBe("FORBIDDEN_NOT_ASSIGNEE_OR_ADMIN");
+  });
 });

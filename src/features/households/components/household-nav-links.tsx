@@ -2,8 +2,16 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Home, ReceiptText, Scale, Settings, UserCircle2, Users } from "lucide-react";
 import {
+  ClipboardCheck,
+  Home,
+  ReceiptText,
+  Scale,
+  Settings,
+  Users,
+} from "lucide-react";
+import {
+  buildHouseholdChoresPath,
   buildHouseholdExpensesPath,
   buildHouseholdMembersPath,
   buildHouseholdPath,
@@ -24,6 +32,7 @@ export function HouseholdNavLinks({
   const overviewPath = buildHouseholdPath(householdId);
   const expensesPath = buildHouseholdExpensesPath(householdId);
   const settlementsPath = buildHouseholdSettlementsPath(householdId);
+  const choresPath = buildHouseholdChoresPath(householdId);
   const membersPath = buildHouseholdMembersPath(householdId);
   const settingsPath = buildHouseholdSettingsPath(householdId);
 
@@ -32,6 +41,8 @@ export function HouseholdNavLinks({
     pathname === expensesPath || pathname.startsWith(`${expensesPath}/`);
   const isSettlementsActive =
     pathname === settlementsPath || pathname.startsWith(`${settlementsPath}/`);
+  const isChoresActive =
+    pathname === choresPath || pathname.startsWith(`${choresPath}/`);
   const isMembersActive =
     pathname === membersPath || pathname.startsWith(`${membersPath}/`);
   const isSettingsActive =
@@ -56,6 +67,12 @@ export function HouseholdNavLinks({
         href: settlementsPath,
         active: isSettlementsActive,
         icon: Scale,
+      },
+      {
+        label: "Jadwal Piket",
+        href: choresPath,
+        active: isChoresActive,
+        icon: ClipboardCheck,
       },
       {
         label: "Anggota & Undangan",
@@ -115,16 +132,16 @@ export function HouseholdNavLinks({
       icon: Scale,
     },
     {
+      label: "Piket",
+      href: choresPath,
+      active: isChoresActive,
+      icon: ClipboardCheck,
+    },
+    {
       label: "Anggota",
       href: membersPath,
       active: isMembersActive,
       icon: Users,
-    },
-    {
-      label: "Profil",
-      href: "/account/profile",
-      active: false,
-      icon: UserCircle2,
     },
   ];
 

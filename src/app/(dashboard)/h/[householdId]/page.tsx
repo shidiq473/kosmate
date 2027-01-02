@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import {
   CalendarClock,
+  ClipboardCheck,
   MapPin,
   ReceiptText,
   Scale,
@@ -16,6 +17,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { HOUSEHOLD_ROLE_LABELS } from "@/domain";
 import { AuthAlert } from "@/features/auth/components/auth-alert";
 import {
+  buildHouseholdChoresPath,
   buildHouseholdExpensesPath,
   buildHouseholdMembersPath,
   buildHouseholdSettingsPath,
@@ -66,6 +68,7 @@ export default async function HouseholdLandingPage({
   const roleLabel = HOUSEHOLD_ROLE_LABELS[context.membership.role];
   const expensesPath = buildHouseholdExpensesPath(context.household.id);
   const settlementsPath = buildHouseholdSettlementsPath(context.household.id);
+  const choresPath = buildHouseholdChoresPath(context.household.id);
   const membersPath = buildHouseholdMembersPath(context.household.id);
   const settingsPath = buildHouseholdSettingsPath(context.household.id);
 
@@ -96,6 +99,13 @@ export default async function HouseholdLandingPage({
             >
               <Scale className="h-3.5 w-3.5 text-forest" strokeWidth={1.75} />
               Tagihan &amp; Saldo
+            </Link>
+            <Link
+              href={choresPath}
+              className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border bg-surface px-3 text-xs font-medium text-ink transition-colors hover:bg-muted"
+            >
+              <ClipboardCheck className="h-3.5 w-3.5 text-forest" strokeWidth={1.75} />
+              Jadwal Piket
             </Link>
             <Link
               href={membersPath}

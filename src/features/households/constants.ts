@@ -23,6 +23,7 @@ export const ALLOWED_HOUSEHOLD_SUBPATHS = [
   "/members",
   "/expenses",
   "/settlements",
+  "/chores",
   "/settings",
 ] as const;
 export type AllowedHouseholdSubpath = (typeof ALLOWED_HOUSEHOLD_SUBPATHS)[number];
@@ -87,9 +88,13 @@ export function buildHouseholdSettingsPath(householdId: string): string {
   return `${buildHouseholdPath(householdId)}/settings`;
 }
 
+export function buildHouseholdChoresPath(householdId: string): string {
+  return `${buildHouseholdPath(householdId)}/chores`;
+}
+
 /**
  * Mengizinkan hanya subpath household yang terdaftar saat perpindahan konteks.
- * Nilai selain `/members`, `/expenses`, `/settlements`, dan `/settings` selalu dikembalikan ke root `/h/[householdId]`.
+ * Nilai selain `/members`, `/expenses`, `/settlements`, `/chores`, dan `/settings` selalu dikembalikan ke root `/h/[householdId]`.
  */
 export function sanitizeHouseholdSubpath(
   raw: string | null | undefined
@@ -121,6 +126,15 @@ export function sanitizeHouseholdSubpath(
     /^\/h\/[^/]+\/settlements(?:\/|\?|$)/.test(trimmed)
   ) {
     return "/settlements";
+  }
+  if (
+    trimmed === "/chores" ||
+    trimmed === "chores" ||
+    trimmed.startsWith("/chores/") ||
+    trimmed.startsWith("/chores?") ||
+    /^\/h\/[^/]+\/chores(?:\/|\?|$)/.test(trimmed)
+  ) {
+    return "/chores";
   }
   if (
     trimmed === "/settings" ||

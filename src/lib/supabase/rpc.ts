@@ -618,13 +618,13 @@ export async function rpcGetHouseholdMemberDirectory(
 export async function rpcCompleteChoreAndScheduleNext(
   client: KosMateSupabaseClient,
   assignmentId: string,
-  notes?: string
+  notes?: string | null
 ): Promise<{ data: CompleteChoreRpcResult | null; error: { code?: string; message: string } | null }> {
   const { data, error } = await client.rpc("complete_chore_and_schedule_next", {
     p_assignment_id: assignmentId,
-    p_notes: notes,
+    p_notes: notes ?? undefined,
   });
-  if (error || !data || !data[0]) {
+  if (error || !data || !data[0]?.completed_assignment_id) {
     return { data: null, error: error ?? { message: "EMPTY_RPC_RESPONSE" } };
   }
   return {

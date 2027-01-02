@@ -133,6 +133,13 @@ export default async function HouseholdLayout({
 
           <div className="flex shrink-0 items-center gap-1.5">
             <Link
+              href="/account/profile"
+              aria-label="Profil & Privasi"
+              className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-ink-secondary transition-colors hover:bg-muted hover:text-ink"
+            >
+              <UserCircle2 className="h-3.5 w-3.5" strokeWidth={1.75} />
+            </Link>
+            <Link
               href={buildHouseholdSettingsPath(currentHousehold.id)}
               aria-label="Pengaturan Kos"
               className="inline-flex h-8 w-8 items-center justify-center rounded-md border border-border bg-surface text-ink-secondary transition-colors hover:bg-muted hover:text-ink"
